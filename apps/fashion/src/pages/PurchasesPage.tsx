@@ -169,13 +169,13 @@ export default function PurchasesPage() {
             return (
               <Card key={purchase.id} className="p-3">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-bold text-sm">{supplier?.name ?? 'مورد'}</p>
+                  <div className="min-w-0">
+                    <p className="font-bold text-sm truncate">{supplier?.name ?? 'مورد'}</p>
                     <p className="text-[0.68rem] text-muted">
                       {purchase.ref} · {formatDate(purchase.date)} · {purchase.items.length} قطعة
                     </p>
                   </div>
-                  <div className="text-left">
+                  <div className="text-left shrink-0">
                     <p className="font-bold">{money(purchaseTotal(purchase), currency)}</p>
                     <p className="text-[0.68rem] text-bad">
                       متبقي {money(Math.max(0, rest), currency)}

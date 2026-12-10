@@ -198,14 +198,14 @@ function StatementBody({ customer, onPrint }: { customer: Customer; onPrint: () 
 
   return (
     <div className="space-y-3">
-      <div className="rounded-2xl bg-ink text-cream p-4 flex items-center justify-between">
-        <div>
-          <p className="font-display text-2xl">{customer.name}</p>
-          <p className="text-[0.7rem] text-cream/70" dir="ltr">
+      <div className="rounded-2xl bg-ink text-cream p-4 flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-display text-2xl truncate">{customer.name}</p>
+          <p className="text-[0.7rem] text-cream/70 truncate" dir="ltr">
             {customer.phone}
           </p>
         </div>
-        <div className="text-left">
+        <div className="text-left shrink-0">
           <p className="text-[0.65rem] text-gold-soft">المتبقي</p>
           <p className="font-bold text-gold">{money(customerBalance(db, customer.id), currency)}</p>
         </div>
@@ -218,12 +218,12 @@ function StatementBody({ customer, onPrint }: { customer: Customer; onPrint: () 
           {rows.map((row, index) => {
             running += row.debit - row.credit;
             return (
-              <div key={index} className="flex items-center justify-between border-b border-sand/60 py-1.5">
-                <div>
-                  <p className="font-semibold text-xs">{row.label}</p>
+              <div key={index} className="flex items-start justify-between gap-3 border-b border-sand/60 py-1.5">
+                <div className="min-w-0">
+                  <p className="font-semibold text-xs break-words">{row.label}</p>
                   <p className="text-[0.62rem] text-muted">{formatDate(row.date)}</p>
                 </div>
-                <div className="text-left text-xs">
+                <div className="text-left text-xs shrink-0">
                   {row.debit > 0 ? <p className="text-bad">+{money(row.debit, currency)}</p> : null}
                   {row.credit > 0 ? <p className="text-ok">−{money(row.credit, currency)}</p> : null}
                   <p className="text-[0.62rem] text-muted">الرصيد {money(running, currency)}</p>

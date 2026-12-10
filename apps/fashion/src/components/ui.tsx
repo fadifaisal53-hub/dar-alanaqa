@@ -45,7 +45,7 @@ export function Field({
   className?: string;
 }) {
   return (
-    <label className={cx('field', className)}>
+    <label className={cx('field min-w-0', className)}>
       <span>{label}</span>
       {children}
       {hint ? <span className="text-xs text-muted font-normal">{hint}</span> : null}

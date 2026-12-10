@@ -59,7 +59,7 @@ export function PaymentModal({
         </Button>
       }
     >
-      <p className="text-sm text-muted">
+      <p className="text-sm text-muted break-words">
         {name} — المتبقي {money(suggested, db.settings.currency)}
       </p>
       <Field label={`المبلغ (${db.settings.currency})`}>
@@ -72,10 +72,10 @@ export function PaymentModal({
         />
       </Field>
       <div className="flex gap-2">
-        <Button variant="soft" className="flex-1" onClick={() => setAmount(Math.max(0, Math.round(suggested)))}>
+        <Button variant="soft" className="flex-1 !px-2 text-xs" onClick={() => setAmount(Math.max(0, Math.round(suggested)))}>
           كامل المبلغ
         </Button>
-        <Button variant="soft" className="flex-1" onClick={() => setAmount(Math.round(suggested / 2))}>
+        <Button variant="soft" className="flex-1 !px-2 text-xs" onClick={() => setAmount(Math.round(suggested / 2))}>
           النصف
         </Button>
       </div>

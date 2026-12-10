@@ -157,13 +157,17 @@ export default function LoginPage() {
 
         {Capacitor.isNativePlatform() ? null : (
           <a
-            href="/dar-alanaqa.apk"
+            href={`${import.meta.env.BASE_URL}dar-alanaqa.apk`}
             download
             className="mt-6 flex items-center justify-center gap-2 rounded-2xl border border-sand bg-white/70 px-4 py-3 text-sm font-bold text-ink"
           >
             <Download size={16} className="text-gold-deep" /> تحميل التطبيق للهاتف (أندرويد)
           </a>
         )}
+
+        <p className="mt-6 text-center text-[0.65rem] text-muted leading-relaxed">
+          © 2026 دار الأناقة — جميع الحقوق محفوظة
+        </p>
       </div>
     </div>
   );

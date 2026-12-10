@@ -156,17 +156,17 @@ export default function DebtsPage() {
             <Card key={customer.id} className="p-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="font-bold text-sm">{customer.name}</p>
-                  <p className="text-[0.68rem] text-muted" dir="ltr">{customer.phone}</p>
+                  <p className="font-bold text-sm truncate">{customer.name}</p>
+                  <p className="text-[0.68rem] text-muted truncate" dir="ltr">{customer.phone}</p>
                 </div>
-                <p className="font-bold text-bad">{money(balance, currency)}</p>
+                <p className="font-bold text-bad shrink-0">{money(balance, currency)}</p>
               </div>
               <div className="mt-2 flex gap-1.5">
                 <button
                   onClick={() =>
                     setTarget({ party: 'customer', id: customer.id, name: customer.name, amount: balance })
                   }
-                  className="btn btn-primary flex-1 !py-2 text-xs"
+                  className="btn btn-primary flex-1 !py-2 text-xs whitespace-nowrap"
                 >
                   <HandCoins size={14} /> سداد
                 </button>
@@ -205,11 +205,11 @@ export default function DebtsPage() {
           {suppliers.map(({ supplier, balance }) => (
             <Card key={supplier.id} className="p-3">
               <div className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="font-bold text-sm">{supplier.name}</p>
-                  <p className="text-[0.68rem] text-muted" dir="ltr">{supplier.phone}</p>
+                <div className="min-w-0">
+                  <p className="font-bold text-sm truncate">{supplier.name}</p>
+                  <p className="text-[0.68rem] text-muted truncate" dir="ltr">{supplier.phone}</p>
                 </div>
-                <p className="font-bold text-bad">{money(balance, currency)}</p>
+                <p className="font-bold text-bad shrink-0">{money(balance, currency)}</p>
               </div>
               <div className="mt-2 flex gap-1.5">
                 <button
@@ -239,13 +239,13 @@ export default function DebtsPage() {
           {marketers.map(({ marketer, due }) => (
             <Card key={marketer.id} className="p-3">
               <div className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="font-bold text-sm">{marketer.name}</p>
+                <div className="min-w-0">
+                  <p className="font-bold text-sm truncate">{marketer.name}</p>
                   <p className="text-[0.68rem] text-muted">
                     {marketer.kind === 'marketer' ? 'مسوقة' : 'مندوبة'}
                   </p>
                 </div>
-                <p className="font-bold text-gold-deep">{money(due, currency)}</p>
+                <p className="font-bold text-gold-deep shrink-0">{money(due, currency)}</p>
               </div>
               <button
                 onClick={() =>

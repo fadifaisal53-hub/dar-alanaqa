@@ -280,6 +280,10 @@ export default function SettingsPage() {
       <Button variant="soft" className="w-full" onClick={signOut}>
         <LogOut size={16} /> تسجيل الخروج
       </Button>
+
+      <p className="pb-2 text-center text-[0.65rem] text-muted leading-relaxed">
+        © 2026 دار الأناقة — جميع الحقوق محفوظة
+      </p>
     </div>
   );
 }

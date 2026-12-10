@@ -54,7 +54,7 @@ export function App() {
   if (cloud.enabled && cloud.status === 'needs-shop') return <ShopSetupPage />;
 
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/+$/, '') || '/'}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/" element={<Protected><DashboardPage /></Protected>} />
