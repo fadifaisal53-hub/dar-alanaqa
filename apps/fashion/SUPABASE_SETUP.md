@@ -50,6 +50,16 @@
 5. انسخي **Client ID** و**Client secret**.
 6. في Supabase: **Authentication** ثم **Sign In / Providers** ثم **Google**، والصقي القيمتين، ثم فعّلي **Enable**.
 
+## ٤ب) تفعيل جوجل: الزر لا يعمل قبل هذه الخطوة
+
+جوجل **مقفول** في مشروعك الآن (`google: false`). الزر في شاشة الدخول يعمل فقط بعد تفعيل المزوّد في الخطوة ٤ (Client ID وClient secret من Google Console). لا يمكن تفعيله من داخل التطبيق.
+
+بعد التفعيل، أضيفي في **Authentication > URL Configuration**:
+
+- **Site URL**: `http://127.0.0.1:5174` أثناء التجربة، أو رابط موقعك بعد النشر.
+- **Redirect URLs**: نفس العنوان بالحرف، مع `/` في النهاية إن ظهر خطأ `redirect_uri_mismatch`.
+- وفي Google Console أضيفي عنوان الرجوع: `https://hqxchhbbkhhnvrppsoxu.supabase.co/auth/v1/callback`
+
 ## ٥) اضبطي روابط الرجوع
 
 في Supabase: **Authentication** ثم **URL Configuration**:

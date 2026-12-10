@@ -85,7 +85,7 @@ export default function ProductsPage() {
         <div className="relative flex-1">
           <Search size={16} className="absolute inset-y-0 right-3 my-auto text-muted" />
           <Input
-            className="pr-9"
+            className="input-icon-right"
             placeholder="ابحث بالاسم أو اللون"
             value={query}
             onChange={(event) => setQuery(event.target.value)}

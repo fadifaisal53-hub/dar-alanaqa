@@ -7,6 +7,11 @@ const anonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.
 /** Cloud mode is on only when both keys exist in the .env file. */
 export const cloudEnabled = Boolean(url && anonKey);
 
+/** Where Supabase sends the user back after Google login. Must be in the redirect list. */
+export const authRedirect =
+  (import.meta.env.VITE_APP_URL as string | undefined)?.trim().replace(/\/$/, '') ||
+  window.location.origin;
+
 export const supabase: SupabaseClient | null = cloudEnabled
   ? createClient(url as string, anonKey as string, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
@@ -15,6 +20,19 @@ export const supabase: SupabaseClient | null = cloudEnabled
 
 /** Every caller checks cloudEnabled first, so the client exists here. */
 const client = () => supabase as SupabaseClient;
+
+/** Google login needs the provider switched on in the Supabase dashboard. */
+export async function googleEnabled(): Promise<boolean> {
+  if (!url || !anonKey) return false;
+  try {
+    const response = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: anonKey } });
+    if (!response.ok) return false;
+    const data = (await response.json()) as { external?: { google?: boolean } };
+    return Boolean(data.external?.google);
+  } catch {
+    return false;
+  }
+}
 
 export interface Membership {
   shopId: string;

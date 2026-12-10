@@ -22,14 +22,17 @@ import type {
   Settings,
   Supplier,
 } from './types';
+import { Capacitor } from '@capacitor/core';
 import { seedDatabase } from './seed';
 import { marketerLevel, returnTotal, round, saleTotal, today, TIER_BONUS } from './calc';
 import {
   arabicAuthError,
+  authRedirect,
   cloudEnabled,
   createShopRemote,
   getMembership,
   getShopCode,
+  googleEnabled,
   joinShopRemote,
   loadShopState,
   saveShopState,
@@ -102,6 +105,12 @@ export interface PaymentInput {
 
 export type CloudStatus = 'off' | 'loading' | 'ready' | 'needs-shop';
 
+export interface EmailAuthResult {
+  error: string | null;
+  /** A message that is not an error, like "we sent a confirmation email". */
+  notice?: string;
+}
+
 export interface CloudInfo {
   enabled: boolean;
   status: CloudStatus;
@@ -120,6 +129,8 @@ interface StoreValue {
   cloud: CloudInfo;
   signIn: (email: string, password: string) => Promise<string | null>;
   signUp: (email: string, password: string) => Promise<string | null>;
+  /** One form for both: signs in, and creates the account when the email is new. */
+  emailAuth: (email: string, password: string) => Promise<EmailAuthResult>;
   signInWithGoogle: () => Promise<string | null>;
   createShop: (name: string) => Promise<string | null>;
   joinShop: (code: string) => Promise<string | null>;
@@ -333,7 +344,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: { emailRedirectTo: window.location.origin },
+          options: { emailRedirectTo: authRedirect },
         });
         if (error) return arabicAuthError(error.message);
         if (!data.session)
@@ -341,11 +352,49 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return null;
       },
 
+      emailAuth: async (email, password) => {
+        const mail = email.trim();
+        if (!supabase) {
+          const account = db.accounts.find(
+            (item) => item.email.toLowerCase() === mail.toLowerCase(),
+          );
+          if (!account) return { error: 'لا يوجد حساب بهذا البريد على هذا الجهاز' };
+          if (account.password !== password) return { error: 'كلمة المرور غير صحيحة' };
+          setSession(account);
+          return { error: null };
+        }
+
+        const { error } = await supabase.auth.signInWithPassword({ email: mail, password });
+        if (!error) return { error: null };
+
+        // Only a missing account is worth a retry as a new account.
+        if (!error.message.toLowerCase().includes('invalid login credentials'))
+          return { error: arabicAuthError(error.message) };
+
+        const { data, error: upError } = await supabase.auth.signUp({
+          email: mail,
+          password,
+          options: { emailRedirectTo: authRedirect },
+        });
+        if (upError) {
+          if (upError.message.toLowerCase().includes('already registered'))
+            return { error: 'كلمة المرور غير صحيحة لهذا البريد. تحقّقي منها وأعيدي المحاولة' };
+          return { error: arabicAuthError(upError.message) };
+        }
+        if (!data.session)
+          return { error: null, notice: 'أنشأنا حسابك. افتحي رسالة التأكيد في بريدك، ثم اضغطي دخول' };
+        return { error: null };
+      },
+
       signInWithGoogle: async () => {
         if (!supabase) return 'الربط السحابي غير مفعّل بعد';
+        if (Capacitor.isNativePlatform())
+          return 'الدخول بجوجل يعمل في نسخة المتصفح. في التطبيق استخدمي البريد وكلمة المرور';
+        if (!(await googleEnabled()))
+          return 'الدخول بجوجل غير مفعّل في إعدادات Supabase. الخطوة ٤ في دليل الإعداد';
         const { error } = await supabase.auth.signInWithOAuth({
           provider: 'google',
-          options: { redirectTo: window.location.origin },
+          options: { redirectTo: authRedirect },
         });
         return error ? arabicAuthError(error.message) : null;
       },

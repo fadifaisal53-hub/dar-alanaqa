@@ -75,7 +75,7 @@ export default function CustomersPage() {
       <div className="relative">
         <Search size={16} className="absolute inset-y-0 right-3 my-auto text-muted" />
         <Input
-          className="pr-9"
+          className="input-icon-right"
           placeholder="ابحث بالاسم أو الهاتف"
           value={query}
           onChange={(event) => setQuery(event.target.value)}

@@ -148,6 +148,15 @@ body {
   box-shadow: 0 0 0 3px rgba(198, 161, 91, 0.18);
 }
 
+/* Space for a small icon inside an input. Declared after .input so it wins. */
+.input-icon-left {
+  padding-left: 2.6rem;
+}
+
+.input-icon-right {
+  padding-right: 2.6rem;
+}
+
 .chip {
   display: inline-flex;
   align-items: center;
