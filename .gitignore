@@ -16,6 +16,8 @@ apps/fashion/android/app/build/
 apps/fashion/android/local.properties
 apps/fashion/android/app/src/main/assets/public/
 *.apk
+# The public copy is the download link on the deployed site.
+!apps/fashion/public/dar-alanaqa.apk
 preview-*.png
 
 # NEXUS API

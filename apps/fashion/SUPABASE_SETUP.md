@@ -195,6 +195,27 @@ npx vercel --prod   # النشر النهائي
 
 ---
 
+## ١١) بعد النشر: ثلاث خطوات في Supabase وGoogle
+
+الموقع سيكون على رابط مثل `https://dar-alanaqa.vercel.app`. استبدلي `SITE` بهذا الرابط في كل ما يلي.
+
+### أ) في Supabase
+
+1. **Authentication** ← **URL Configuration**:
+   - **Site URL**: `SITE`
+   - **Redirect URLs**: أضيفي `SITE` و`SITE/**`
+2. **Authentication** ← **Sign In / Providers** ← **Email** ← أوقفي **Confirm email** ← **Save**. عندها يدخل الحساب الجديد فوراً بلا رسالة تأكيد.
+3. اتأكدي أن جداول `schema.sql` منفّذة، وأن `VITE_SUPABASE_URL` و`VITE_SUPABASE_ANON_KEY` موجودة في Vercel ← **Settings** ← **Environment Variables** (Production وPreview).
+
+### ب) في Google Cloud (لدخول جوجل)
+
+1. <https://console.cloud.google.com> ← **APIs & Services** ← **Credentials** ← **Create credentials** ← **OAuth client ID** ← نوع **Web application**.
+2. **Authorized JavaScript origins**: `SITE`
+3. **Authorized redirect URIs**: `https://hqxchhbbkhhnvrppsoxu.supabase.co/auth/v1/callback`
+4. انسخي **Client ID** و**Client secret**، ثم Supabase ← **Authentication** ← **Sign In / Providers** ← **Google** ← الصقي القيمتين ← **Enable** ← **Save**.
+
+بعدها يظهر زر جوجل في شاشة الدخول تلقائياً.
+
 ## ملاحظات
 
 - **استخدام جهازين معاً في نفس الوقت**: آخر حفظ يفوز. الأفضل ألا تعمل تاجرتان على نفس المتجر في نفس اللحظة.
