@@ -166,38 +166,26 @@ from public.shop_state where shop_id = 'ضع-معرف-المتجر-هنا';
 
 افتحي رابط التطبيق على الهاتف الجديد، وسجّلي الدخول. كل البيانات تُحمَّل من السحابة. كل تعديل يُحفظ تلقائياً بعد أقل من ثانية.
 
-## ١٠) نشر التطبيق على Vercel (حتى يفتح من أي هاتف)
+## ١٠) رابط الموقع والتطبيق (GitHub Pages)
 
-ملف `apps/fashion/vercel.json` جاهز، وفيه إعادة توجيه كل الصفحات إلى `index.html` حتى تعمل روابط التطبيق بعد التحديث.
+الموقع منشور على GitHub Pages. كل دفعة إلى فرع `main` تبني `apps/fashion` وتنشر الناتج تلقائياً.
 
-1. في Vercel اضغطي **Add New** ثم **Project**، وارفعي مجلد المشروع (أو اربطي مستودع GitHub).
-2. إعدادات المشروع:
-   - **Root Directory**: `apps/fashion`
-   - **Framework Preset**: `Vite`
-   - **Build Command**: `npm run build`
-   - **Output Directory**: `dist`
-   - **Install Command**: `npm install`
-3. في **Environment Variables** أضيفي متغيرين لكل البيئات (Production وPreview):
-   - `VITE_SUPABASE_URL` = رابط مشروعك، مثل `https://xxxxxxxx.supabase.co`
-   - `VITE_SUPABASE_ANON_KEY` = مفتاح `anon public`
-4. اضغطي **Deploy**. بعد انتهاء البناء يظهر رابط الموقع.
-5. بعد النشر، حدّثي **Site URL** و**Redirect URLs** في Supabase برابط الموقع الجديد، وأضيفي نفس الرابط في Google Console.
+- **رابط الموقع:** <https://fadifaisal53-hub.github.io/dar-alanaqa/>
+- **رابط تحميل التطبيق:** <https://fadifaisal53-hub.github.io/dar-alanaqa/dar-alanaqa.apk>
 
-> لا تنسي المتغيرين قبل أول نشر. بدونهما يبني Vercel الموقع لكنه يفتح في الوضع المحلي بلا سحابة.
+ملف النشر هو `.github/workflows/pages.yml`. فيه:
 
-### النشر بأمر واحد من جهازك
+- المسار `/dar-alanaqa/` عبر `VITE_BASE`، ومعه `vite.config.ts` يوافق على أي مسار.
+- `VITE_APP_URL` و`VITE_SUPABASE_URL` و`VITE_SUPABASE_ANON_KEY`.
+- نسخة من `index.html` باسم `404.html`، حتى تفتح الروابط الداخلية.
 
-```bash
-cd apps/fashion
-npx vercel          # أول مرة: دخول الحساب وربط المشروع
-npx vercel --prod   # النشر النهائي
-```
+لتشغيل النشر: **Settings** ← **Pages** ← **Source: GitHub Actions**.
 
 ---
 
 ## ١١) بعد النشر: ثلاث خطوات في Supabase وGoogle
 
-الموقع سيكون على رابط مثل `https://dar-alanaqa.vercel.app`. استبدلي `SITE` بهذا الرابط في كل ما يلي.
+الموقع على `https://fadifaisal53-hub.github.io/dar-alanaqa`. استبدلي `SITE` بهذا الرابط في كل ما يلي.
 
 ### أ) في Supabase
 
@@ -205,7 +193,7 @@ npx vercel --prod   # النشر النهائي
    - **Site URL**: `SITE`
    - **Redirect URLs**: أضيفي `SITE` و`SITE/**`
 2. **Authentication** ← **Sign In / Providers** ← **Email** ← أوقفي **Confirm email** ← **Save**. عندها يدخل الحساب الجديد فوراً بلا رسالة تأكيد.
-3. اتأكدي أن جداول `schema.sql` منفّذة، وأن `VITE_SUPABASE_URL` و`VITE_SUPABASE_ANON_KEY` موجودة في Vercel ← **Settings** ← **Environment Variables** (Production وPreview).
+3. اتأكدي أن جداول `schema.sql` منفّذة، وأن `VITE_SUPABASE_URL` و`VITE_SUPABASE_ANON_KEY` مكتوبان في ملف العمل `.github/workflows/pages.yml`.
 
 ### ب) في Google Cloud (لدخول جوجل)
 
