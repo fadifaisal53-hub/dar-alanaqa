@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
 import { Crown, Download, Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { googleEnabled } from '@/lib/cloud';
@@ -154,13 +155,15 @@ export default function LoginPage() {
           ) : null}
         </Card>
 
-        <a
-          href="/dar-alanaqa.apk"
-          download
-          className="mt-6 flex items-center justify-center gap-2 rounded-2xl border border-sand bg-white/70 px-4 py-3 text-sm font-bold text-ink"
-        >
-          <Download size={16} className="text-gold-deep" /> تحميل التطبيق للهاتف (أندرويد)
-        </a>
+        {Capacitor.isNativePlatform() ? null : (
+          <a
+            href="/dar-alanaqa.apk"
+            download
+            className="mt-6 flex items-center justify-center gap-2 rounded-2xl border border-sand bg-white/70 px-4 py-3 text-sm font-bold text-ink"
+          >
+            <Download size={16} className="text-gold-deep" /> تحميل التطبيق للهاتف (أندرويد)
+          </a>
+        )}
       </div>
     </div>
   );
