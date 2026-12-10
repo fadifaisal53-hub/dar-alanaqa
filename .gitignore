@@ -8,6 +8,14 @@ dist-ssr/
 *.log
 .vite/
 .freebuff/
+
+# Android build
+apps/fashion/android/.gradle/
+apps/fashion/android/build/
+apps/fashion/android/app/build/
+apps/fashion/android/local.properties
+apps/fashion/android/app/src/main/assets/public/
+*.apk
 preview-*.png
 
 # NEXUS API

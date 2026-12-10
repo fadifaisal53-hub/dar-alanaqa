@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">دار الأناقة</string>
+    <string name="title_activity_main">دار الأناقة</string>
+    <string name="package_name">com.daralanaqa.shop</string>
+    <string name="custom_url_scheme">com.daralanaqa.shop</string>
+</resources>

@@ -13,6 +13,9 @@ export const supabase: SupabaseClient | null = cloudEnabled
     })
   : null;
 
+/** Every caller checks cloudEnabled first, so the client exists here. */
+const client = () => supabase as SupabaseClient;
+
 export interface Membership {
   shopId: string;
   role: Role;
@@ -57,8 +60,7 @@ const validState = (data: unknown): Database | null => {
 };
 
 export async function getMembership(userId: string): Promise<Membership | null> {
-  if (!supabase) return null;
-  const { data, error } = await supabase
+  const { data, error } = await client()
     .from('shop_members')
     .select('shop_id, role, marketer_id, name')
     .eq('user_id', userId)
@@ -78,8 +80,7 @@ export interface ShopStateResult {
 }
 
 export async function loadShopState(shopId: string): Promise<ShopStateResult> {
-  if (!supabase) return { state: null, error: 'الربط السحابي غير مفعّل' };
-  const { data, error } = await supabase
+  const { data, error } = await client()
     .from('shop_state')
     .select('data')
     .eq('shop_id', shopId)
@@ -98,8 +99,7 @@ export async function saveShopState(
   state: Database,
   userId: string | null,
 ): Promise<string | null> {
-  if (!supabase) return 'الربط السحابي غير مفعّل';
-  const { error } = await supabase.from('shop_state').upsert({
+  const { error } = await client().from('shop_state').upsert({
     shop_id: shopId,
     data: withoutPasswords(state),
     updated_at: new Date().toISOString(),
@@ -109,8 +109,7 @@ export async function saveShopState(
 }
 
 export async function getShopCode(shopId: string): Promise<string | null> {
-  if (!supabase) return null;
-  const { data } = await supabase.from('shops').select('code').eq('id', shopId).maybeSingle();
+  const { data } = await client().from('shops').select('code').eq('id', shopId).maybeSingle();
   return (data?.code as string | undefined) ?? null;
 }
 
@@ -119,8 +118,7 @@ export async function createShopRemote(
   name: string,
   email: string,
 ): Promise<ShopResult> {
-  if (!supabase) return { error: 'الربط السحابي غير مفعّل' };
-  const { data, error } = await supabase.rpc('create_shop', {
+  const { data, error } = await client().rpc('create_shop', {
     p_state: withoutPasswords(state),
     p_name: name,
     p_email: email,
@@ -132,8 +130,7 @@ export async function createShopRemote(
 }
 
 export async function joinShopRemote(code: string): Promise<ShopResult> {
-  if (!supabase) return { error: 'الربط السحابي غير مفعّل' };
-  const { data, error } = await supabase.rpc('join_shop', { p_code: code.trim() });
+  const { data, error } = await client().rpc('join_shop', { p_code: code.trim() });
   if (error) return { error: error.message };
   const result = data as {
     shop_id?: string;

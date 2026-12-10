@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { MessageCircle, Plus, Printer, Trash2 } from 'lucide-react';
-import { useStore } from '@/lib/store';
-import type { Sale } from '@/lib/types';
+import { useStore, uid } from '@/lib/store';
+import type { Product, Sale } from '@/lib/types';
+import { NewItemForm, type NewItemDraft } from '@/components/NewItemForm';
 import { money, formatDate } from '@/lib/format';
 import { daysAgo, saleAfterReturn, saleTotal, today } from '@/lib/calc';
 import { openPrint, table } from '@/lib/print';
@@ -26,6 +27,9 @@ type Filter = 'today' | 'week' | 'all';
 export default function SalesPage() {
   const { db, session, addSale } = useStore();
   const toast = useToast();
+  const [addingItem, setAddingItem] = useState(false);
+  /* New pieces stay here until the invoice is saved. */
+  const [pending, setPending] = useState<Product[]>([]);
   const [params, setParams] = useSearchParams();
   const [filter, setFilter] = useState<Filter>('all');
   const [open, setOpen] = useState(params.get('new') === '1');
@@ -39,6 +43,7 @@ export default function SalesPage() {
   const [paid, setPaid] = useState(0);
   const [note, setNote] = useState('');
   const currency = db.settings.currency;
+  const products = [...db.products, ...pending];
 
   const sales = useMemo(() => {
     const from = filter === 'today' ? today() : filter === 'week' ? daysAgo(7) : '';
@@ -72,6 +77,8 @@ export default function SalesPage() {
   };
 
   const closeNew = () => {
+    setPending([]);
+    setAddingItem(false);
     setOpen(false);
     params.delete('new');
     setParams(params, { replace: true });
@@ -81,7 +88,7 @@ export default function SalesPage() {
     setLines((prev) => prev.map((line, i) => (i === index ? { ...line, ...patch } : line)));
 
   const pickProduct = (index: number, productId: string) => {
-    const product = db.products.find((p) => p.id === productId);
+    const product = products.find((p) => p.id === productId);
     if (!product) return;
     setLine(index, {
       productId,
@@ -91,16 +98,43 @@ export default function SalesPage() {
     });
   };
 
+  const addNewItems = (drafts: NewItemDraft[]) => {
+    const made = drafts.map((draft) => ({
+      product: {
+        id: uid(),
+        name: draft.name,
+        size: draft.size,
+        color: draft.color,
+        stock: draft.qty,
+        price: draft.price,
+        cost: draft.cost,
+        commission: 0,
+      },
+      line: { qty: 1, price: draft.price, commission: 0 },
+    }));
+    setPending((prev) => [...prev, ...made.map((item) => item.product)]);
+    setLines((prev) => [
+      ...prev,
+      ...made.map((item) => ({ productId: item.product.id, ...item.line })),
+    ]);
+    setAddingItem(false);
+    toast('أضفنا القطع للفاتورة. تُسجّل في المخزون عند حفظ البيع');
+  };
+
   const save = () => {
     try {
-      const sale = addSale({
-        customerId,
-        marketerId,
-        items: lines.filter((line) => line.productId && line.qty > 0),
-        discount,
-        paid: paid || 0,
-        note,
-      });
+      const sale = addSale(
+        {
+          customerId,
+          marketerId,
+          items: lines.filter((line) => line.productId && line.qty > 0),
+          discount,
+          paid: paid || 0,
+          note,
+        },
+        pending,
+      );
+      setPending([]);
       setOpen(false);
       params.delete('new');
       setParams(params, { replace: true });
@@ -282,23 +316,42 @@ export default function SalesPage() {
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-sm font-bold">القطع</span>
-            <button
-              onClick={() => {
-                const first = db.products[0];
-                if (first)
-                  setLines((prev) => [
-                    ...prev,
-                    { productId: first.id, qty: 1, price: first.price, commission: first.commission },
-                  ]);
-              }}
-              className="text-xs font-bold text-gold-deep flex items-center gap-1"
-            >
-              <Plus size={14} /> إضافة قطعة
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => {
+                  const first = db.products[0];
+                  if (first)
+                    setLines((prev) => [
+                      ...prev,
+                      { productId: first.id, qty: 1, price: first.price, commission: first.commission },
+                    ]);
+                }}
+                className="text-xs font-bold text-gold-deep flex items-center gap-1"
+              >
+                <Plus size={14} /> إضافة قطعة
+              </button>
+              <button
+                onClick={() => setAddingItem(true)}
+                className="text-xs font-bold text-gold-deep flex items-center gap-1"
+              >
+                <Plus size={14} /> صنف جديد
+              </button>
+            </div>
           </div>
 
+          {addingItem ? (
+            <NewItemForm
+              currency={currency}
+              mode="sale"
+              qtyLabel="الكمية في المخزون"
+              priceLabel="سعر البيع"
+              onAdd={addNewItems}
+              onCancel={() => setAddingItem(false)}
+            />
+          ) : null}
+
           {lines.map((line, index) => {
-            const product = db.products.find((p) => p.id === line.productId);
+            const product = products.find((p) => p.id === line.productId);
             return (
               <div key={index} className="rounded-2xl border border-sand bg-white/60 p-2.5 space-y-2">
                 <div className="flex items-center gap-2">
@@ -307,7 +360,7 @@ export default function SalesPage() {
                     value={line.productId}
                     onChange={(event) => pickProduct(index, event.target.value)}
                   >
-                    {db.products.map((item) => (
+                    {products.map((item) => (
                       <option key={item.id} value={item.id}>
                         {item.name} — {item.size}/{item.color} (متبقي {item.stock})
                       </option>

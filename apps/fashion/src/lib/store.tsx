@@ -109,8 +109,8 @@ export interface CloudInfo {
   shopCode: string | null;
   syncing: 'idle' | 'saving' | 'saved' | 'error';
   error: string | null;
-  /** True when the cloud copy did not load, so saving stays off to protect it. */
-  blocked: boolean;
+  /** Message from a failed cloud load. Saving stays off while it is set. */
+  blocked: string | null;
   retryLoad: () => Promise<void>;
 }
 
@@ -128,13 +128,15 @@ interface StoreValue {
   saveCustomer: (customer: Customer) => void;
   saveMarketer: (marketer: Marketer) => void;
   saveSupplier: (supplier: Supplier) => void;
-  addSale: (input: SaleInput) => Sale;
-  addPurchase: (input: PurchaseInput) => Purchase;
+  /** newProducts are created in the same update, for items typed in the invoice. */
+  addSale: (input: SaleInput, newProducts?: Product[]) => Sale;
+  addPurchase: (input: PurchaseInput, newProducts?: Product[]) => Purchase;
   addReturn: (input: ReturnInput) => ReturnDoc;
   addPayment: (input: PaymentInput) => Payment;
   addAccount: (account: Account) => void;
   deleteAccount: (id: string) => void;
   updateSettings: (settings: Settings) => void;
+  replaceDatabase: (next: Database) => void;
   resetDemo: () => void;
   signOut: () => void;
 }
@@ -153,7 +155,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [shopCode, setShopCode] = useState<string | null>(null);
   const [syncing, setSyncing] = useState<CloudInfo['syncing']>('idle');
   const [cloudError, setCloudError] = useState<string | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [blocked, setBlocked] = useState<string | null>(null);
   const skipSave = useRef(true);
 
   /* Keep a local copy too, so the app still opens fast on the same phone. */
@@ -171,9 +173,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
      can never replace the cloud data. */
   const pullCloudState = async (shopId: string) => {
     const loaded = await loadShopState(shopId);
-    setLoadError(loaded.error);
-    setCloudError(loaded.error);
+    setBlocked(loaded.error);
     setSyncing(loaded.error ? 'error' : 'saved');
+    if (!loaded.error) setCloudError(null);
     if (loaded.state) {
       skipSave.current = true;
       setDb(loaded.state);
@@ -181,12 +183,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return loaded.state;
   };
 
-  const enterShop = async (
-    member: Membership,
-    email: string,
-    userId: string | null,
-    code?: string | null,
-  ) => {
+  const enterShop = async ({
+    member,
+    email,
+    userId = null,
+    code = null,
+  }: {
+    member: Membership;
+    email: string;
+    userId?: string | null;
+    code?: string | null;
+  }) => {
     const state = (await pullCloudState(member.shopId)) ?? db;
     const account = state.accounts.find(
       (item) => item.email.toLowerCase() === email.toLowerCase(),
@@ -207,31 +214,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setCloudStatus('ready');
   };
 
+  const clearMember = (status: CloudStatus) => {
+    setMembership(null);
+    setSession(null);
+    setShopCode(null);
+    setBlocked(null);
+    setCloudError(null);
+    setCloudStatus(status);
+  };
+
   const hydrate = async (user: { id: string; email: string | null } | null) => {
     if (!supabase) return;
     setUserId(user?.id ?? null);
     setCloudEmail(user?.email ?? null);
-
-    if (!user) {
-      setMembership(null);
-      setSession(null);
-      setShopCode(null);
-      setLoadError(null);
-      setCloudError(null);
-      setCloudStatus('ready');
-      return;
-    }
+    if (!user) return clearMember('ready');
 
     const member = await getMembership(user.id);
-    if (!member) {
-      setMembership(null);
-      setSession(null);
-      setLoadError(null);
-      setCloudStatus('needs-shop');
-      return;
-    }
+    if (!member) return clearMember('needs-shop');
 
-    await enterShop(member, user.email ?? '', user.id);
+    await enterShop({ member, email: user.email ?? '', userId: user.id });
   };
 
   /* Supabase session + Google redirect handling. */
@@ -261,7 +262,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   /* Save every change to Supabase, one write after a short pause. */
   useEffect(() => {
     if (!supabase || !membership) return;
-    if (loadError) return;
+    if (blocked) return;
     if (skipSave.current) {
       skipSave.current = false;
       return;
@@ -273,16 +274,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setCloudError(error);
     }, 900);
     return () => clearTimeout(timer);
-  }, [db, membership, userId, loadError]);
+  }, [db, membership, userId, blocked]);
 
   const retryLoad = async () => {
     if (!membership) return;
     setSyncing('saving');
     await pullCloudState(membership.shopId);
-  };
-
-  const applyShop = async (code: string | null, member: Membership) => {
-    await enterShop(member, cloudEmail ?? '', userId, code);
   };
 
   const value = useMemo<StoreValue>(() => {
@@ -310,7 +307,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         shopCode,
         syncing,
         error: cloudError,
-        blocked: loadError !== null,
+        blocked,
         retryLoad,
       },
 
@@ -358,11 +355,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (!cloudEmail) return 'سجّلي الدخول أولاً';
         const result = await createShopRemote(db, name.trim() || db.settings.shopName, cloudEmail);
         if (result.error || !result.shopId) return result.error ?? 'تعذر إنشاء المتجر';
-        await applyShop(result.code ?? null, {
-          shopId: result.shopId,
-          role: 'merchant',
-          marketerId: null,
-          name: name.trim() || null,
+        await enterShop({
+          member: {
+            shopId: result.shopId,
+            role: 'merchant',
+            marketerId: null,
+            name: name.trim() || null,
+          },
+          email: cloudEmail,
+          userId,
+          code: result.code ?? null,
         });
         return null;
       },
@@ -373,7 +375,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const result = await joinShopRemote(code);
         if (result.error || !result.shopId || !result.membership)
           return result.error ?? 'تعذر الانضمام';
-        await applyShop(code.trim().toUpperCase(), result.membership);
+        await enterShop({
+          member: result.membership,
+          email: cloudEmail ?? '',
+          userId,
+          code: code.trim().toUpperCase(),
+        });
         return null;
       },
 
@@ -382,7 +389,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setMembership(null);
         setShopCode(null);
         setSyncing('idle');
-        setLoadError(null);
+        setBlocked(null);
         setCloudError(null);
         if (supabase) void signOutCloud();
       },
@@ -404,6 +411,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           if (used) fail('لا يمكن حذف قطعة لها حركات بيع. عدّل الكمية بدلاً من الحذف.');
           return { ...prev, products: prev.products.filter((p) => p.id !== id) };
         }),
+
 
       saveCustomer: (customer) =>
         setDb((prev) => {
@@ -438,17 +446,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           };
         }),
 
-      addSale: (input) => {
+      addSale: (input, newProducts = []) => {
         if (!input.customerId) fail('اختر العميلة');
         if (!input.marketerId) fail('اختر المسوقة');
         if (input.items.length === 0) fail('أضف قطعة واحدة على الأقل');
-        ensureStock(input.items, db.products);
+        const allProducts = [...db.products, ...newProducts];
+        ensureStock(input.items, allProducts);
 
         const marketer =
           db.marketers.find((m) => m.id === input.marketerId) ?? fail('المسوقة غير موجودة');
 
         const items = input.items.map((line) => {
-          const product = db.products.find((p) => p.id === line.productId) as Product;
+          const product = allProducts.find((p) => p.id === line.productId) as Product;
           return {
             productId: line.productId,
             qty: line.qty,
@@ -480,18 +489,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           note: input.note,
         };
 
+        const soldStock = (list: Product[]) =>
+          list.map((product) => {
+            const sold = items.find((item) => item.productId === product.id);
+            return sold ? { ...product, stock: product.stock - sold.qty } : product;
+          });
+
         setDb((prev) => ({
           ...prev,
           sales: [sale, ...prev.sales],
-          products: prev.products.map((product) => {
-            const sold = items.find((item) => item.productId === product.id);
-            return sold ? { ...product, stock: product.stock - sold.qty } : product;
-          }),
+          products: [...soldStock(newProducts), ...soldStock(prev.products)],
         }));
         return sale;
       },
 
-      addPurchase: (input) => {
+      addPurchase: (input, newProducts = []) => {
         if (!input.supplierId) fail('اختر المورد');
         if (input.items.length === 0) fail('أضف قطعة واحدة على الأقل');
         const total = input.items.reduce((sum, item) => sum + item.qty * item.cost, 0);
@@ -503,13 +515,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           items: input.items,
           paid: Math.min(Math.max(0, input.paid), total),
         };
+        const boughtStock = (list: Product[]) =>
+          list.map((product) => {
+            const bought = input.items.find((item) => item.productId === product.id);
+            return bought ? { ...product, stock: product.stock + bought.qty } : product;
+          });
+
         setDb((prev) => ({
           ...prev,
           purchases: [purchase, ...prev.purchases],
-          products: prev.products.map((product) => {
-            const bought = input.items.find((item) => item.productId === product.id);
-            return bought ? { ...product, stock: product.stock + bought.qty } : product;
-          }),
+          products: [...boughtStock(newProducts), ...boughtStock(prev.products)],
         }));
         return purchase;
       },
@@ -561,6 +576,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       updateSettings: (settings) => setDb((prev) => ({ ...prev, settings })),
 
+      replaceDatabase: (next) => setDb(next),
+
       resetDemo: () => setDb(seedDatabase()),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -574,7 +591,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     cloudError,
     membership,
     userId,
-    loadError,
+    blocked,
   ]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

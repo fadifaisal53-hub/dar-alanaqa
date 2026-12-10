@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Plus, Printer, Trash2, Truck } from 'lucide-react';
-import { useStore } from '@/lib/store';
-import type { Purchase } from '@/lib/types';
+import { useStore, uid } from '@/lib/store';
+import type { Product, Purchase } from '@/lib/types';
+import { NewItemForm, type NewItemDraft } from '@/components/NewItemForm';
 import { money, formatDate } from '@/lib/format';
 import { purchaseTotal, supplierBalance } from '@/lib/calc';
 import { openPrint, table } from '@/lib/print';
@@ -23,6 +24,9 @@ type Line = { productId: string; qty: number; cost: number };
 export default function PurchasesPage() {
   const { db, addPurchase, saveSupplier } = useStore();
   const toast = useToast();
+  const [addingItem, setAddingItem] = useState(false);
+  /* New pieces stay here until the invoice is saved. */
+  const [pending, setPending] = useState<Product[]>([]);
   const [params, setParams] = useSearchParams();
   const [open, setOpen] = useState(params.get('new') === '1');
   const [supplierId, setSupplierId] = useState(db.suppliers[0]?.id ?? '');
@@ -31,6 +35,7 @@ export default function PurchasesPage() {
   const [lines, setLines] = useState<Line[]>([]);
   const [newSupplier, setNewSupplier] = useState('');
   const currency = db.settings.currency;
+  const products = [...db.products, ...pending];
 
   const total = lines.reduce((sum, line) => sum + line.qty * line.cost, 0);
   const purchases = useMemo(
@@ -51,14 +56,43 @@ export default function PurchasesPage() {
   };
 
   const close = () => {
+    setPending([]);
+    setAddingItem(false);
     setOpen(false);
     params.delete('new');
     setParams(params, { replace: true });
   };
 
+  const addNewItems = (drafts: NewItemDraft[]) => {
+    const made = drafts.map((draft) => ({
+      product: {
+        id: uid(),
+        name: draft.name,
+        size: draft.size,
+        color: draft.color,
+        stock: 0,
+        price: draft.sellPrice,
+        cost: draft.price,
+        commission: 0,
+      },
+      line: { qty: draft.qty, cost: draft.price },
+    }));
+    setPending((prev) => [...prev, ...made.map((item) => item.product)]);
+    setLines((prev) => [
+      ...prev,
+      ...made.map((item) => ({ productId: item.product.id, ...item.line })),
+    ]);
+    setAddingItem(false);
+    toast('أضفنا القطع للفاتورة. تدخل المخزون عند الحفظ');
+  };
+
   const save = () => {
     try {
-      addPurchase({ supplierId, items: lines.filter((line) => line.qty > 0), paid, date });
+      addPurchase(
+        { supplierId, items: lines.filter((line) => line.qty > 0), paid, date },
+        pending,
+      );
+      setPending([]);
       setOpen(false);
       params.delete('new');
       setParams(params, { replace: true });
@@ -218,15 +252,35 @@ export default function PurchasesPage() {
         </div>
 
         <div className="space-y-2">
-          <button
-            onClick={() => {
-              const first = db.products[0];
-              if (first) setLines((prev) => [...prev, { productId: first.id, qty: 1, cost: first.cost }]);
-            }}
-            className="text-xs font-bold text-gold-deep flex items-center gap-1"
-          >
-            <Plus size={14} /> إضافة قطعة
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => {
+                const first = db.products[0];
+                if (first)
+                  setLines((prev) => [...prev, { productId: first.id, qty: 1, cost: first.cost }]);
+              }}
+              className="text-xs font-bold text-gold-deep flex items-center gap-1"
+            >
+              <Plus size={14} /> إضافة قطعة
+            </button>
+            <button
+              onClick={() => setAddingItem(true)}
+              className="text-xs font-bold text-gold-deep flex items-center gap-1"
+            >
+              <Plus size={14} /> صنف جديد
+            </button>
+          </div>
+
+          {addingItem ? (
+            <NewItemForm
+              currency={currency}
+              mode="purchase"
+              qtyLabel="الكمية المستلمة"
+              priceLabel="سعر الشراء"
+              onAdd={addNewItems}
+              onCancel={() => setAddingItem(false)}
+            />
+          ) : null}
           {lines.map((line, index) => (
             <div key={index} className="rounded-2xl border border-sand bg-white/60 p-2.5 space-y-2">
               <div className="flex gap-2">
@@ -241,7 +295,7 @@ export default function PurchasesPage() {
                     )
                   }
                 >
-                  {db.products.map((product) => (
+                  {products.map((product) => (
                     <option key={product.id} value={product.id}>
                       {product.name} — {product.size}/{product.color}
                     </option>
