@@ -151,6 +151,18 @@ body {
   box-shadow: 0 0 0 3px rgba(198, 161, 91, 0.18);
 }
 
+/* The native arrows sit on the left in RTL and cover the digits, so hide them. */
+.input[type='number']::-webkit-outer-spin-button,
+.input[type='number']::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.input[type='number'] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
 /* Space for a small icon inside an input. Declared after .input so it wins. */
 .input-icon-left {
   padding-left: 2.6rem;

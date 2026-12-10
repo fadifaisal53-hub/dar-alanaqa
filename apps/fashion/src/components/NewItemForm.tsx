@@ -169,11 +169,11 @@ export function NewItemForm({
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs text-muted">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="min-w-0 text-xs text-muted">
           {qtyTotal} قطعة · الإجمالي: <b className="text-ink">{total.toFixed(2)} {currency}</b>
         </span>
-        <div className="flex gap-1.5">
+        <div className="ms-auto flex gap-1.5">
           <Button variant="ghost" className="!py-2 text-xs" onClick={onCancel}>
             إلغاء
           </Button>
