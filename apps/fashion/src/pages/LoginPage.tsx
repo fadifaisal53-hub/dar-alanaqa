@@ -1,24 +1,17 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
-import { CheckCircle2, Crown, Eye, EyeOff, Loader2, Lock, Mail, ShieldCheck } from 'lucide-react';
+import { Crown, Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { googleEnabled } from '@/lib/cloud';
 import { Button, Card, Field, Input, useToast } from '@/components/ui';
 
-const demos = [
-  { label: 'تاجرة', email: 'owner@dar.com' },
-  { label: 'مسوقة', email: 'sara@dar.com' },
-  { label: 'مندوبة', email: 'reem@dar.com' },
-];
-
 export default function LoginPage() {
   const { session, emailAuth, signInWithGoogle, cloud } = useStore();
   const toast = useToast();
-  const [email, setEmail] = useState(cloud.enabled ? '' : 'owner@dar.com');
-  const [password, setPassword] = useState(cloud.enabled ? '' : '123456');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<'email' | 'google' | null>(null);
   /** null while we ask Supabase, so the button does not do nothing quietly. */
   const [googleReady, setGoogleReady] = useState<boolean | null>(cloud.enabled ? null : false);
@@ -40,19 +33,16 @@ export default function LoginPage() {
     event.preventDefault();
     setBusy('email');
     setError(null);
-    setNotice(null);
     const result = await emailAuth(email, password);
     setBusy(null);
     setError(result.error);
-    setNotice(result.notice ?? null);
-    if (!result.error && !result.notice) toast('أهلاً بعودتك');
+    if (!result.error) toast('أهلاً بعودتك');
   };
 
   const connectGoogle = async () => {
     if (!googleReady) return;
     setBusy('google');
     setError(null);
-    setNotice(null);
     const message = await signInWithGoogle();
     setBusy(null);
     if (message) setError(message);
@@ -66,11 +56,10 @@ export default function LoginPage() {
             <Crown size={34} strokeWidth={1.6} />
           </div>
           <h1 className="font-display text-4xl mt-4 leading-none tracking-tight">دار الأناقة</h1>
-          <p className="text-sm text-muted mt-2">المخزون والمبيعات والحسابات في مكان واحد</p>
         </div>
 
         <Card className="p-6 space-y-5 rounded-3xl border-sand/80">
-          <form className="space-y-4" onSubmit={submit}>
+          <form className="space-y-4" onSubmit={submit} autoComplete="off">
             <Field label="البريد الإلكتروني">
               <div className="relative">
                 <Mail size={17} className="pointer-events-none absolute inset-y-0 left-3 my-auto text-muted/70" />
@@ -78,8 +67,7 @@ export default function LoginPage() {
                   type="email"
                   dir="ltr"
                   inputMode="email"
-                  autoComplete="email"
-                  placeholder="name@example.com"
+                  autoComplete="username"
                   className="input-icon-left text-left"
                   value={email}
                   onChange={(event) => {
@@ -98,7 +86,6 @@ export default function LoginPage() {
                   type={showPassword ? 'text' : 'password'}
                   dir="ltr"
                   autoComplete="current-password"
-                  placeholder="••••••"
                   className="input-icon-left input-icon-right text-left"
                   value={password}
                   onChange={(event) => {
@@ -125,13 +112,6 @@ export default function LoginPage() {
               </p>
             ) : null}
 
-            {notice ? (
-              <p className="flex items-start gap-2 rounded-xl border border-ok/20 bg-ok/5 px-3 py-2 text-sm font-semibold text-ok leading-relaxed">
-                <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
-                {notice}
-              </p>
-            ) : null}
-
             <Button
               type="submit"
               variant="gold"
@@ -147,75 +127,32 @@ export default function LoginPage() {
                 'دخول'
               )}
             </Button>
-
-            <p className="text-center text-[0.7rem] text-muted leading-relaxed">
-              {cloud.enabled
-                ? 'إن لم يكن لك حساب، ننشئه تلقائياً بنفس البريد وكلمة المرور.'
-                : 'الوضع المحلي: البيانات على هذا الجهاز فقط.'}
-            </p>
           </form>
 
-          <div className="flex items-center gap-3">
-            <span className="h-px flex-1 bg-sand" />
-            <span className="text-[0.68rem] font-semibold text-muted">أو</span>
-            <span className="h-px flex-1 bg-sand" />
-          </div>
-
-          <button
-            type="button"
-            onClick={connectGoogle}
-            disabled={busy !== null || googleReady !== true}
-            title={googleReady === false ? 'يحتاج تفعيله في Supabase' : undefined}
-            className="btn btn-ghost w-full bg-white disabled:opacity-55 disabled:cursor-not-allowed"
-          >
-            {busy === 'google' ? (
-              <Loader2 size={17} className="animate-spin" />
-            ) : (
-              <span className="font-display text-lg leading-none">G</span>
-            )}
-            الدخول بحساب جوجل
-          </button>
-
-          {cloud.enabled && googleReady === false ? (
-            <p className="text-center text-[0.68rem] text-muted leading-relaxed">
-              الدخول بجوجل غير مفعّل في Supabase بعد. استخدمي البريد أعلاه، أو فعّليه بالخطوة ٤ في
-              دليل الإعداد.
-            </p>
-          ) : null}
-
-          {cloud.enabled ? (
-            <p className="flex items-start gap-2 rounded-xl bg-cream-2/70 px-3 py-2 text-[0.68rem] text-muted leading-relaxed">
-              <ShieldCheck size={14} className="mt-0.5 shrink-0 text-gold-deep" />
-              بياناتك محفوظة على الإنترنت. سجّلي الدخول من أي هاتف لتجدي كل شيء كما هو.
-            </p>
-          ) : (
-            <div className="rounded-2xl bg-cream-2 p-3">
-              <p className="text-xs text-muted mb-2">حسابات تجريبية (كلمة المرور 123456):</p>
-              <div className="grid grid-cols-3 gap-2">
-                {demos.map((demo) => (
-                  <button
-                    key={demo.email}
-                    type="button"
-                    onClick={() => {
-                      setEmail(demo.email);
-                      setPassword('123456');
-                      setError(null);
-                    }}
-                    className="rounded-xl bg-white border border-sand py-2 text-xs font-semibold"
-                  >
-                    {demo.label}
-                  </button>
-                ))}
+          {googleReady === true ? (
+            <>
+              <div className="flex items-center gap-3">
+                <span className="h-px flex-1 bg-sand" />
+                <span className="text-[0.68rem] font-semibold text-muted">أو</span>
+                <span className="h-px flex-1 bg-sand" />
               </div>
-            </div>
-          )}
-        </Card>
 
-        <p className="text-center text-[0.68rem] text-muted mt-5 leading-relaxed">
-          {cloud.enabled
-            ? 'كل تعديل يُحفظ تلقائياً بعد لحظة.'
-            : 'أضف مفاتيح Supabase في ملف .env لتشغيل السحابة.'}
-        </p>
+              <button
+                type="button"
+                onClick={connectGoogle}
+                disabled={busy !== null}
+                className="btn btn-ghost w-full bg-white"
+              >
+                {busy === 'google' ? (
+                  <Loader2 size={17} className="animate-spin" />
+                ) : (
+                  <span className="font-display text-lg leading-none">G</span>
+                )}
+                الدخول بحساب جوجل
+              </button>
+            </>
+          ) : null}
+        </Card>
       </div>
     </div>
   );

@@ -5,6 +5,7 @@ import {
   Copy,
   DatabaseBackup,
   Download,
+  Fingerprint,
   LogOut,
   RefreshCw,
   Save,
@@ -12,6 +13,12 @@ import {
 } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { downloadBackup, parseBackup } from '@/lib/backup';
+import {
+  disableQuickUnlock,
+  enableQuickUnlock,
+  quickUnlockIsOn,
+  quickUnlockSupported,
+} from '@/lib/biometric';
 import { Button, Card, Field, Input, SectionTitle, useToast } from '@/components/ui';
 
 const syncLabel = {
@@ -29,6 +36,8 @@ export default function SettingsPage() {
   const [currency, setCurrency] = useState(db.settings.currency);
   const [countryCode, setCountryCode] = useState(db.settings.countryCode);
   const [lowStock, setLowStock] = useState(db.settings.lowStock);
+  const [quickUnlock, setQuickUnlock] = useState(quickUnlockIsOn());
+  const [quickBusy, setQuickBusy] = useState(false);
 
   return (
     <div className="space-y-4">
@@ -153,6 +162,50 @@ export default function SettingsPage() {
           </div>
         </Card>
       )}
+
+      <Card className="space-y-3">
+        <div className="flex items-center gap-3">
+          <Fingerprint size={18} className="text-gold-deep" />
+          <p className="text-sm font-bold">الدخول السريع بالبصمة</p>
+          <span className="ms-auto text-[0.62rem] font-bold text-muted">
+            {quickUnlock ? 'مفعّل' : 'متوقف'}
+          </span>
+        </div>
+        <p className="text-[0.7rem] text-muted leading-relaxed">
+          عندما تفتحين التطبيق على هذا الهاتف تظهر شاشة قفل، وتفتحينها ببصمة الإصبع بدل كتابة
+          البريد وكلمة المرور. البيانات تبقى محفوظة في السحابة كما هي.
+        </p>
+        <Button
+          variant={quickUnlock ? 'soft' : 'gold'}
+          className="w-full"
+          disabled={quickBusy}
+          onClick={async () => {
+            if (quickUnlock) {
+              disableQuickUnlock();
+              setQuickUnlock(false);
+              toast('تم إيقاف الدخول السريع');
+              return;
+            }
+            setQuickBusy(true);
+            const supported = await quickUnlockSupported();
+            if (!supported) {
+              setQuickBusy(false);
+              toast('لا توجد بصمة مسجّلة على هذا الجهاز', 'bad');
+              return;
+            }
+            const message = await enableQuickUnlock(cloud.email ?? 'owner');
+            setQuickBusy(false);
+            if (message) {
+              toast(message, 'bad');
+              return;
+            }
+            setQuickUnlock(true);
+            toast('تم تفعيل الدخول السريع');
+          }}
+        >
+          <Fingerprint size={16} /> {quickUnlock ? 'إيقاف الدخول السريع' : 'تفعيل الدخول السريع'}
+        </Button>
+      </Card>
 
       <Card className="space-y-3">
         <div className="flex items-center gap-3">

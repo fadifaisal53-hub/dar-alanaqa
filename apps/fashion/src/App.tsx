@@ -1,7 +1,9 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Crown, Loader2 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
+import { LockScreen } from '@/components/LockScreen';
+import { quickUnlockIsOn } from '@/lib/biometric';
 import { useStore } from '@/lib/store';
 import type { Role } from '@/lib/types';
 import LoginPage from '@/pages/LoginPage';
@@ -44,8 +46,11 @@ function Splash() {
 
 export function App() {
   const { cloud } = useStore();
+  const [unlocked, setUnlocked] = useState(() => !quickUnlockIsOn());
 
   if (cloud.enabled && cloud.status === 'loading') return <Splash />;
+  if (cloud.enabled && cloud.status === 'ready' && !unlocked)
+    return <LockScreen onUnlock={() => setUnlocked(true)} />;
   if (cloud.enabled && cloud.status === 'needs-shop') return <ShopSetupPage />;
 
   return (

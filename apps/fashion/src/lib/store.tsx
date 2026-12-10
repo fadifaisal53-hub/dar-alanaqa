@@ -107,8 +107,6 @@ export type CloudStatus = 'off' | 'loading' | 'ready' | 'needs-shop';
 
 export interface EmailAuthResult {
   error: string | null;
-  /** A message that is not an error, like "we sent a confirmation email". */
-  notice?: string;
 }
 
 export interface CloudInfo {
@@ -358,9 +356,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const account = db.accounts.find(
             (item) => item.email.toLowerCase() === mail.toLowerCase(),
           );
-          if (!account) return { error: 'لا يوجد حساب بهذا البريد على هذا الجهاز' };
-          if (account.password !== password) return { error: 'كلمة المرور غير صحيحة' };
-          setSession(account);
+          if (account) {
+            if (account.password !== password) return { error: 'كلمة المرور غير صحيحة' };
+            setSession(account);
+            return { error: null };
+          }
+          const created: Account = {
+            id: uid(),
+            name: mail.split('@')[0] || 'التاجرة',
+            email: mail,
+            password,
+            role: 'merchant',
+          };
+          setDb((prev) => ({ ...prev, accounts: [...prev.accounts, created] }));
+          setSession(created);
           return { error: null };
         }
 
@@ -382,7 +391,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           return { error: arabicAuthError(upError.message) };
         }
         if (!data.session)
-          return { error: null, notice: 'أنشأنا حسابك. افتحي رسالة التأكيد في بريدك، ثم اضغطي دخول' };
+          return { error: 'تأكيد البريد مفعّل في Supabase. أوقفيه من Authentication ثم Email' };
         return { error: null };
       },
 
