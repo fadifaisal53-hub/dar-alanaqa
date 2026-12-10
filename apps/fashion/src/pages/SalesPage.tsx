@@ -4,6 +4,7 @@ import { MessageCircle, Plus, Printer, Trash2 } from 'lucide-react';
 import { useStore, uid } from '@/lib/store';
 import type { Product, Sale } from '@/lib/types';
 import { NewItemForm, type NewItemDraft } from '@/components/NewItemForm';
+import { Picker } from '@/components/Picker';
 import { money, formatDate } from '@/lib/format';
 import { daysAgo, saleAfterReturn, saleTotal, today } from '@/lib/calc';
 import { openPrint, table } from '@/lib/print';
@@ -25,7 +26,7 @@ type Line = { productId: string; qty: number; price: number; commission: number 
 type Filter = 'today' | 'week' | 'all';
 
 export default function SalesPage() {
-  const { db, session, addSale } = useStore();
+  const { db, session, addSale, saveCustomer } = useStore();
   const toast = useToast();
   const [addingItem, setAddingItem] = useState(false);
   /* New pieces stay here until the invoice is saved. */
@@ -34,11 +35,24 @@ export default function SalesPage() {
   const [filter, setFilter] = useState<Filter>('all');
   const [open, setOpen] = useState(params.get('new') === '1');
   const [invoice, setInvoice] = useState<Sale | null>(null);
-  const [customerId, setCustomerId] = useState('');
+  const [customerId, setCustomerId] = useState(() =>
+    params.get('new') === '1' ? (db.customers[0]?.id ?? '') : '',
+  );
   const [marketerId, setMarketerId] = useState(
     session?.role === 'merchant' ? '' : (session?.marketerId ?? ''),
   );
-  const [lines, setLines] = useState<Line[]>([]);
+  const [lines, setLines] = useState<Line[]>(() =>
+    params.get('new') === '1' && db.products[0]
+      ? [
+          {
+            productId: db.products[0].id,
+            qty: 1,
+            price: db.products[0].price,
+            commission: db.products[0].commission,
+          },
+        ]
+      : [],
+  );
   const [discount, setDiscount] = useState(0);
   const [paid, setPaid] = useState(0);
   const [note, setNote] = useState('');
@@ -287,16 +301,27 @@ export default function SalesPage() {
         }
       >
         <div className="grid grid-cols-2 gap-3">
-          <Field label="العميلة">
-            <Select value={customerId} onChange={(event) => setCustomerId(event.target.value)}>
-              <option value="">اختر</option>
-              {db.customers.map((customer) => (
-                <option key={customer.id} value={customer.id}>
-                  {customer.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
+          <Picker
+            label="العميلة"
+              value={customerId}
+              onChange={setCustomerId}
+              placeholder="اختر عميلة"
+              searchPlaceholder="ابحث بالاسم أو الهاتف"
+              emptyText="لا عميلات بهذا الاسم"
+              items={db.customers.map((customer) => ({
+                id: customer.id,
+                name: customer.name,
+                meta: customer.phone,
+              }))}
+              quickAdd={{
+                label: 'عميلة جديدة',
+                onAdd: (name, phone) => {
+                  const id = uid();
+                  saveCustomer({ id, name, phone });
+                  return id;
+                },
+              }}
+          />
           <Field label="المسوقة / المندوبة">
             <Select
               value={marketerId}
@@ -355,17 +380,20 @@ export default function SalesPage() {
             return (
               <div key={index} className="rounded-2xl border border-sand bg-white/60 p-2.5 space-y-2">
                 <div className="flex items-center gap-2">
-                  <Select
-                    className="!py-2 text-sm"
-                    value={line.productId}
-                    onChange={(event) => pickProduct(index, event.target.value)}
-                  >
-                    {products.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name} — {item.size}/{item.color} (متبقي {item.stock})
-                      </option>
-                    ))}
-                  </Select>
+                  <div className="min-w-0 flex-1">
+                    <Picker
+                      label="القطعة"
+                      value={line.productId}
+                      onChange={(id) => pickProduct(index, id)}
+                      searchPlaceholder="ابحث بالاسم أو المقاس"
+                      items={products.map((item) => ({
+                        id: item.id,
+                        name: item.name,
+                        meta: `${item.size} / ${item.color} · متبقي ${item.stock}`,
+                      }))}
+                      footerAction={{ label: 'صنف جديد', onClick: () => setAddingItem(true) }}
+                    />
+                  </div>
                   <button
                     onClick={() => setLines((prev) => prev.filter((_, i) => i !== index))}
                     className="text-muted hover:text-bad"
@@ -472,18 +500,27 @@ function InvoiceBody({
         </div>
       </div>
 
-      <div className="space-y-1">
+      <div className="space-y-2">
         {sale.items.map((item) => {
           const product = db.products.find((p) => p.id === item.productId);
           return (
-            <div key={item.productId} className="flex justify-between text-sm border-b border-sand/60 py-1.5">
-              <span>
-                {product?.name} × {item.qty}
-                <span className="text-[0.65rem] text-muted block">
-                  {product?.size} · {product?.color}
-                </span>
-              </span>
-              <span className="font-semibold">{money(item.qty * item.price, currency)}</span>
+            <div key={item.productId} className="rounded-xl border border-sand/70 bg-white/60 p-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold">{product?.name ?? 'قطعة'}</p>
+                  <p className="text-[0.64rem] text-muted">
+                    {product?.size} · {product?.color}
+                  </p>
+                </div>
+                <p className="shrink-0 text-sm font-bold">
+                  {money(item.qty * item.price, currency)}
+                </p>
+              </div>
+              <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[0.66rem] text-muted">
+                <span>الكمية: {item.qty}</span>
+                <span>السعر: {money(item.price, currency)}</span>
+                <span>الإجمالي: {money(item.qty * item.price, currency)}</span>
+              </div>
             </div>
           );
         })}

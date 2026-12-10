@@ -4,6 +4,7 @@ import { Plus, Printer, Trash2, Truck } from 'lucide-react';
 import { useStore, uid } from '@/lib/store';
 import type { Product, Purchase } from '@/lib/types';
 import { NewItemForm, type NewItemDraft } from '@/components/NewItemForm';
+import { Picker } from '@/components/Picker';
 import { money, formatDate } from '@/lib/format';
 import { purchaseTotal, supplierBalance } from '@/lib/calc';
 import { openPrint, table } from '@/lib/print';
@@ -15,7 +16,6 @@ import {
   Input,
   Modal,
   SectionTitle,
-  Select,
   useToast,
 } from '@/components/ui';
 
@@ -32,8 +32,12 @@ export default function PurchasesPage() {
   const [supplierId, setSupplierId] = useState(db.suppliers[0]?.id ?? '');
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [paid, setPaid] = useState(0);
-  const [lines, setLines] = useState<Line[]>([]);
-  const [newSupplier, setNewSupplier] = useState('');
+  const [invoice, setInvoice] = useState<Purchase | null>(null);
+  const [lines, setLines] = useState<Line[]>(() =>
+    params.get('new') === '1' && db.products[0]
+      ? [{ productId: db.products[0].id, qty: 1, cost: db.products[0].cost }]
+      : [],
+  );
   const currency = db.settings.currency;
   const products = [...db.products, ...pending];
 
@@ -182,7 +186,14 @@ export default function PurchasesPage() {
                     </p>
                   </div>
                 </div>
-                <div className="mt-2 flex justify-end">
+                <div className="mt-2 flex gap-1.5">
+                  <Button
+                    variant="soft"
+                    className="flex-1 !py-2 text-xs"
+                    onClick={() => setInvoice(purchase)}
+                  >
+                    عرض الفاتورة
+                  </Button>
                   <button
                     onClick={() => printPurchase(purchase)}
                     className="grid place-items-center size-9 rounded-xl bg-cream-2 border border-sand"
@@ -215,40 +226,30 @@ export default function PurchasesPage() {
         }
       >
         <div className="grid grid-cols-2 gap-3">
-          <Field label="المورد">
-            <Select value={supplierId} onChange={(event) => setSupplierId(event.target.value)}>
-              <option value="">اختر</option>
-              {db.suppliers.map((supplier) => (
-                <option key={supplier.id} value={supplier.id}>
-                  {supplier.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
+          <Picker
+            label="المورد"
+              value={supplierId}
+              onChange={setSupplierId}
+              placeholder="اختر مورداً"
+              searchPlaceholder="ابحث باسم المورد"
+              emptyText="لا موردين بهذا الاسم"
+              items={db.suppliers.map((supplier) => ({
+                id: supplier.id,
+                name: supplier.name,
+                meta: supplier.phone,
+              }))}
+              quickAdd={{
+                label: 'مورد جديد',
+                onAdd: (name, phone) => {
+                  const id = uid();
+                  saveSupplier({ id, name, phone });
+                  return id;
+                },
+              }}
+          />
           <Field label="التاريخ">
             <Input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
           </Field>
-        </div>
-
-        <div className="flex gap-2">
-          <Input
-            placeholder="مورد جديد؟ اكتب اسمه"
-            value={newSupplier}
-            onChange={(event) => setNewSupplier(event.target.value)}
-          />
-          <Button
-            variant="soft"
-            onClick={() => {
-              if (!newSupplier.trim()) return;
-              const id = `sup-${Date.now()}`;
-              saveSupplier({ id, name: newSupplier.trim(), phone: '' });
-              setSupplierId(id);
-              setNewSupplier('');
-              toast('تمت إضافة المورد');
-            }}
-          >
-            إضافة
-          </Button>
         </div>
 
         <div className="space-y-2">
@@ -284,23 +285,32 @@ export default function PurchasesPage() {
           {lines.map((line, index) => (
             <div key={index} className="rounded-2xl border border-sand bg-white/60 p-2.5 space-y-2">
               <div className="flex gap-2">
-                <Select
-                  className="!py-2 text-sm"
+                <div className="min-w-0 flex-1">
+                  <Picker
+                    label="القطعة"
                   value={line.productId}
-                  onChange={(event) =>
+                  onChange={(id) =>
                     setLines((prev) =>
                       prev.map((item, i) =>
-                        i === index ? { ...item, productId: event.target.value } : item,
+                        i === index
+                          ? {
+                              ...item,
+                              productId: id,
+                              cost: products.find((p) => p.id === id)?.cost ?? item.cost,
+                            }
+                          : item,
                       ),
                     )
                   }
-                >
-                  {products.map((product) => (
-                    <option key={product.id} value={product.id}>
-                      {product.name} — {product.size}/{product.color}
-                    </option>
-                  ))}
-                </Select>
+                  searchPlaceholder="ابحث بالاسم أو المقاس"
+                  items={products.map((product) => ({
+                    id: product.id,
+                    name: product.name,
+                    meta: `${product.size} / ${product.color}`,
+                  }))}
+                    footerAction={{ label: 'صنف جديد', onClick: () => setAddingItem(true) }}
+                  />
+                </div>
                 <button
                   onClick={() => setLines((prev) => prev.filter((_, i) => i !== index))}
                   className="text-muted hover:text-bad"
@@ -348,6 +358,76 @@ export default function PurchasesPage() {
           <Input type="number" value={paid || ''} onChange={(event) => setPaid(Number(event.target.value))} />
         </Field>
       </Modal>
+
+      <Modal open={!!invoice} onClose={() => setInvoice(null)} title="فاتورة الشراء">
+        {invoice ? <PurchaseBody purchase={invoice} onPrint={() => printPurchase(invoice)} /> : null}
+      </Modal>
+    </div>
+  );
+}
+
+function PurchaseBody({ purchase, onPrint }: { purchase: Purchase; onPrint: () => void }) {
+  const { db } = useStore();
+  const currency = db.settings.currency;
+  const supplier = db.suppliers.find((s) => s.id === purchase.supplierId);
+  const rest = Math.max(0, purchaseTotal(purchase) - purchase.paid);
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-2xl bg-ink p-4 text-cream">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs text-gold-soft">{purchase.ref}</span>
+          <span className="text-xs text-cream/70">{formatDate(purchase.date)}</span>
+        </div>
+        <p className="mt-1 truncate font-display text-2xl">{supplier?.name ?? 'مورد'}</p>
+        <div className="mt-3 flex items-end justify-between gap-2">
+          <span className="text-xs text-cream/70">الإجمالي</span>
+          <span className="font-display text-3xl text-gold">
+            {money(purchaseTotal(purchase), currency)}
+          </span>
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        {purchase.items.map((item) => {
+          const product = db.products.find((p) => p.id === item.productId);
+          return (
+            <div key={item.productId} className="rounded-xl border border-sand/70 bg-white/60 p-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold">{product?.name ?? 'قطعة'}</p>
+                  <p className="text-[0.64rem] text-muted">
+                    {product?.size} · {product?.color}
+                  </p>
+                </div>
+                <p className="shrink-0 text-sm font-bold">
+                  {money(item.qty * item.cost, currency)}
+                </p>
+              </div>
+              <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[0.66rem] text-muted">
+                <span>الكمية: {item.qty}</span>
+                <span>السعر: {money(item.cost, currency)}</span>
+                <span>الإجمالي: {money(item.qty * item.cost, currency)}</span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="space-y-1 text-sm">
+        <div className="flex justify-between">
+          <span>المدفوع</span>
+          <span>{money(purchase.paid, currency)}</span>
+        </div>
+        <div className="flex justify-between font-bold">
+          <span>المتبقي</span>
+          <span>{money(rest, currency)}</span>
+        </div>
+      </div>
+
+      <Button variant="gold" className="w-full" onClick={onPrint}>
+        <Printer size={16} /> طباعة / حفظ PDF
+      </Button>
     </div>
   );
 }

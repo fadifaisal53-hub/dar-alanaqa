@@ -45,31 +45,38 @@ export default function ReportsPage() {
   const header = `<p class="muted">الفترة: ${formatDate(from)} — ${formatDate(to)}</p>`;
 
   const reportSales = () => {
-    const rows = sales.map((sale) => {
+    /* One row for each piece, so the sheet shows the quantity and the unit price. */
+    const rows = sales.flatMap((sale) => {
       const customer = db.customers.find((c) => c.id === sale.customerId);
-      const marketer = db.marketers.find((m) => m.id === sale.marketerId);
-      return [
-        formatDate(sale.date),
-        sale.invoiceNo,
-        customer?.name ?? '—',
-        marketer?.name ?? '—',
-        money(saleTotal(sale), currency),
-        money(sale.paid, currency),
-        money(saleTotal(sale) - sale.paid, currency),
-        money(sale.commissionTotal, currency),
-      ];
+      return sale.items.map((item) => {
+        const product = db.products.find((p) => p.id === item.productId);
+        return [
+          formatDate(sale.date),
+          sale.invoiceNo,
+          customer?.name ?? '—',
+          `${product?.name ?? 'قطعة'} ${product?.size ? `(${product.size}/${product.color})` : ''}`.trim(),
+          String(item.qty),
+          money(item.price, currency),
+          money(item.qty * item.price, currency),
+        ];
+      });
     });
     openPrint(
       'تقرير المبيعات',
       db.settings.shopName,
       `<h2>تقرير المبيعات</h2>${header}
-       ${table(['التاريخ', 'الفاتورة', 'العميلة', 'المسوقة', 'الإجمالي', 'المدفوع', 'المتبقي', 'العمولة'], rows)}
+       ${table(['التاريخ', 'رقم الفاتورة', 'العميلة', 'الصنف', 'الكمية', 'السعر', 'إجمالي السعر'], rows)}
        ${table(
          ['البيان', 'المبلغ'],
          [
            ['عدد الفواتير', String(sales.length)],
+           [
+             'عدد القطع',
+             String(sales.reduce((sum, sale) => sum + sale.items.reduce((n, item) => n + item.qty, 0), 0)),
+           ],
            ['إجمالي المبيعات', money(sales.reduce((sum, sale) => sum + saleTotal(sale), 0), currency)],
            ['إجمالي المدفوع', money(sales.reduce((sum, sale) => sum + sale.paid, 0), currency)],
+           ['إجمالي المتبقي', money(sales.reduce((sum, sale) => sum + saleTotal(sale) - sale.paid, 0), currency)],
            ['إجمالي العمولات', money(sales.reduce((sum, sale) => sum + sale.commissionTotal, 0), currency)],
          ],
        )}`,
@@ -77,26 +84,37 @@ export default function ReportsPage() {
   };
 
   const reportPurchases = () => {
-    const rows = purchases.map((purchase) => {
+    const rows = purchases.flatMap((purchase) => {
       const supplier = db.suppliers.find((s) => s.id === purchase.supplierId);
-      return [
-        formatDate(purchase.date),
-        purchase.ref,
-        supplier?.name ?? '—',
-        String(purchase.items.reduce((sum, item) => sum + item.qty, 0)),
-        money(purchaseTotal(purchase), currency),
-        money(purchase.paid, currency),
-        money(purchaseTotal(purchase) - purchase.paid, currency),
-      ];
+      return purchase.items.map((item) => {
+        const product = db.products.find((p) => p.id === item.productId);
+        return [
+          formatDate(purchase.date),
+          purchase.ref,
+          supplier?.name ?? '—',
+          `${product?.name ?? 'قطعة'} ${product?.size ? `(${product.size}/${product.color})` : ''}`.trim(),
+          String(item.qty),
+          money(item.cost, currency),
+          money(item.qty * item.cost, currency),
+        ];
+      });
     });
     openPrint(
       'تقرير المشتريات',
       db.settings.shopName,
       `<h2>تقرير المشتريات</h2>${header}
-       ${table(['التاريخ', 'الفاتورة', 'المورد', 'القطع', 'الإجمالي', 'المدفوع', 'المتبقي'], rows)}
+       ${table(['التاريخ', 'رقم الفاتورة', 'المورد', 'الصنف', 'الكمية', 'السعر', 'إجمالي السعر'], rows)}
        ${table(
          ['البيان', 'المبلغ'],
-         [['إجمالي المشتريات', money(purchases.reduce((sum, p) => sum + purchaseTotal(p), 0), currency)]],
+         [
+           ['عدد الفواتير', String(purchases.length)],
+           ['إجمالي المشتريات', money(purchases.reduce((sum, p) => sum + purchaseTotal(p), 0), currency)],
+           ['إجمالي المدفوع', money(purchases.reduce((sum, p) => sum + p.paid, 0), currency)],
+           [
+             'إجمالي المتبقي',
+             money(purchases.reduce((sum, p) => sum + purchaseTotal(p) - p.paid, 0), currency),
+           ],
+         ],
        )}`,
     );
   };

@@ -30,7 +30,7 @@ const moreLinks = [
   { to: '/purchases', label: 'المشتريات', icon: Truck, roles: ['merchant'] },
   { to: '/returns', label: 'المرتجعات', icon: RotateCcw, roles: ['merchant', 'marketer', 'agent'] },
   { to: '/marketers', label: 'المسوقات والمناديب', icon: Users, roles: ['merchant', 'marketer', 'agent'] },
-  { to: '/customers', label: 'العميلات', icon: ShoppingBag, roles: ['merchant', 'marketer', 'agent'] },
+  { to: '/customers', label: 'العميلات والموردون', icon: ShoppingBag, roles: ['merchant', 'marketer', 'agent'] },
   { to: '/debts', label: 'الديون والسداد', icon: HandCoins, roles: ['merchant', 'agent'] },
   { to: '/reports', label: 'التقارير والطباعة', icon: BarChart3, roles: ['merchant'] },
   { to: '/users', label: 'المستخدمون والصلاحيات', icon: Store, roles: ['merchant'] },
