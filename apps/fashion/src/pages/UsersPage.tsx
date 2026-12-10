@@ -78,7 +78,7 @@ export default function UsersPage() {
                       {account.name}
                       {account.id === session?.id ? ' (أنت)' : ''}
                     </p>
-                    <p className="text-[0.68rem] text-muted" dir="ltr">
+                    <p className="text-[0.68rem] text-muted truncate text-right" dir="ltr">
                       {account.email}
                     </p>
                     <p className="text-[0.66rem] text-muted mt-0.5">

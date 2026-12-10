@@ -157,7 +157,9 @@ export function Stat({
   return (
     <div className="rounded-2xl border border-sand bg-white/70 p-3">
       <div className="text-[0.72rem] text-muted font-semibold">{label}</div>
-      <div className={cx('mt-1 font-bold text-lg leading-tight', color)}>{value}</div>
+      <div className={cx('mt-1 font-bold text-[0.95rem] leading-tight whitespace-nowrap', color)}>
+        {value}
+      </div>
       {hint ? <div className="mt-0.5 text-[0.68rem] text-muted">{hint}</div> : null}
     </div>
   );
@@ -174,11 +176,13 @@ export function SectionTitle({
 }) {
   return (
     <div className="mb-3 flex items-end justify-between gap-2">
-      <div>
+      <div className="min-w-0">
         <h2 className="font-display text-2xl leading-tight">{title}</h2>
-        {subtitle ? <p className="text-xs text-muted mt-0.5">{subtitle}</p> : null}
+        {subtitle ? (
+          <p className="text-xs text-muted mt-0.5 leading-relaxed">{subtitle}</p>
+        ) : null}
       </div>
-      {action}
+      {action ? <div className="shrink-0">{action}</div> : null}
     </div>
   );
 }
@@ -200,7 +204,7 @@ export function Bars({
 }) {
   const max = Math.max(...data.map((item) => item.value), 1);
   return (
-    <div className="flex items-end justify-between gap-2 h-36">
+    <div className="flex items-stretch justify-between gap-2 h-36">
       {data.map((item) => (
         <div key={item.label} className="flex-1 flex flex-col items-center gap-1.5 min-w-0">
           <span className="text-[0.6rem] text-muted tabular-nums">
