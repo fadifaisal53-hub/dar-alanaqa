@@ -1,0 +1,17 @@
+node_modules/
+dist/
+dist-ssr/
+*.local
+.env
+.env.local
+.DS_Store
+*.log
+.vite/
+.freebuff/
+preview-*.png
+
+# NEXUS API
+apps/api/.data/
+__pycache__/
+*.pyc
+.pytest_cache/

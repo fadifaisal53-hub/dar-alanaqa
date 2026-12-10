@@ -1,0 +1,17 @@
+{
+  "name": "nexus",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "npm run dev -w @nexus/web",
+    "fashion": "npm run dev -w @shop/fashion",
+    "fashion:build": "npm run build -w @shop/fashion",
+    "api": "py -3 apps/api/run_api.py --reload",
+    "build": "npm run build -w @nexus/web",
+    "typecheck": "npm run typecheck -w @nexus/web",
+    "test:api": "py -3 -m pytest apps/api/tests -q",
+    "eval": "cd apps/api && py -3 -m nexus_api.eval",
+    "registry:export": "node packages/contracts/scripts/export-registry.mjs --write apps/api/nexus_api/kernel/registry.json"
+  }
+}

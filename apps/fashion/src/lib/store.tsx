@@ -1,0 +1,596 @@
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import type {
+  Account,
+  Customer,
+  Database,
+  Marketer,
+  Payment,
+  Product,
+  Purchase,
+  PurchaseItem,
+  ReturnDoc,
+  ReturnLine,
+  Sale,
+  Settings,
+  Supplier,
+} from './types';
+import { seedDatabase } from './seed';
+import { marketerLevel, returnTotal, round, saleTotal, today, TIER_BONUS } from './calc';
+import {
+  arabicAuthError,
+  cloudEnabled,
+  createShopRemote,
+  getMembership,
+  getShopCode,
+  joinShopRemote,
+  loadShopState,
+  saveShopState,
+  signOutCloud,
+  supabase,
+  type Membership,
+} from './cloud';
+
+const DB_KEY = 'dar-alanaqa:db:v1';
+const SESSION_KEY = 'dar-alanaqa:session:v1';
+
+export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+
+function loadDatabase(): Database {
+  try {
+    const raw = localStorage.getItem(DB_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Database;
+      if (parsed && parsed.version === 1 && Array.isArray(parsed.products)) return parsed;
+    }
+  } catch {
+    /* corrupted storage falls through to a fresh seed */
+  }
+  return seedDatabase();
+}
+
+function loadLocalSession(db: Database): Account | null {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const id = JSON.parse(raw) as string;
+    return db.accounts.find((account) => account.id === id) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export interface SaleInput {
+  customerId: string;
+  marketerId: string;
+  items: { productId: string; qty: number; price: number; commission: number }[];
+  discount: number;
+  paid: number;
+  note?: string;
+}
+
+export interface PurchaseInput {
+  supplierId: string;
+  items: PurchaseItem[];
+  paid: number;
+  date?: string;
+}
+
+export interface ReturnInput {
+  saleId?: string;
+  customerId: string;
+  marketerId: string;
+  items: ReturnLine[];
+  refund: 'cash' | 'credit';
+  note?: string;
+}
+
+export interface PaymentInput {
+  party: 'customer' | 'supplier' | 'marketer';
+  partyId: string;
+  amount: number;
+  method: 'cash' | 'transfer';
+  note?: string;
+}
+
+export type CloudStatus = 'off' | 'loading' | 'ready' | 'needs-shop';
+
+export interface CloudInfo {
+  enabled: boolean;
+  status: CloudStatus;
+  email: string | null;
+  shopCode: string | null;
+  syncing: 'idle' | 'saving' | 'saved' | 'error';
+  error: string | null;
+  /** True when the cloud copy did not load, so saving stays off to protect it. */
+  blocked: boolean;
+  retryLoad: () => Promise<void>;
+}
+
+interface StoreValue {
+  db: Database;
+  session: Account | null;
+  cloud: CloudInfo;
+  signIn: (email: string, password: string) => Promise<string | null>;
+  signUp: (email: string, password: string) => Promise<string | null>;
+  signInWithGoogle: () => Promise<string | null>;
+  createShop: (name: string) => Promise<string | null>;
+  joinShop: (code: string) => Promise<string | null>;
+  saveProduct: (product: Product) => void;
+  deleteProduct: (id: string) => void;
+  saveCustomer: (customer: Customer) => void;
+  saveMarketer: (marketer: Marketer) => void;
+  saveSupplier: (supplier: Supplier) => void;
+  addSale: (input: SaleInput) => Sale;
+  addPurchase: (input: PurchaseInput) => Purchase;
+  addReturn: (input: ReturnInput) => ReturnDoc;
+  addPayment: (input: PaymentInput) => Payment;
+  addAccount: (account: Account) => void;
+  deleteAccount: (id: string) => void;
+  updateSettings: (settings: Settings) => void;
+  resetDemo: () => void;
+  signOut: () => void;
+}
+
+const StoreContext = createContext<StoreValue | null>(null);
+
+export function StoreProvider({ children }: { children: ReactNode }) {
+  const [db, setDb] = useState<Database>(loadDatabase);
+  const [session, setSession] = useState<Account | null>(() =>
+    cloudEnabled ? null : loadLocalSession(loadDatabase()),
+  );
+  const [membership, setMembership] = useState<Membership | null>(null);
+  const [cloudEmail, setCloudEmail] = useState<string | null>(null);
+  const [userId, setUserId] = useState<string | null>(null);
+  const [cloudStatus, setCloudStatus] = useState<CloudStatus>(cloudEnabled ? 'loading' : 'off');
+  const [shopCode, setShopCode] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState<CloudInfo['syncing']>('idle');
+  const [cloudError, setCloudError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const skipSave = useRef(true);
+
+  /* Keep a local copy too, so the app still opens fast on the same phone. */
+  useEffect(() => {
+    localStorage.setItem(DB_KEY, JSON.stringify(db));
+  }, [db]);
+
+  useEffect(() => {
+    if (cloudEnabled) return;
+    if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session.id));
+    else localStorage.removeItem(SESSION_KEY);
+  }, [session]);
+
+  /* Read the cloud copy. On any error the save stays off, so the local copy
+     can never replace the cloud data. */
+  const pullCloudState = async (shopId: string) => {
+    const loaded = await loadShopState(shopId);
+    setLoadError(loaded.error);
+    setCloudError(loaded.error);
+    setSyncing(loaded.error ? 'error' : 'saved');
+    if (loaded.state) {
+      skipSave.current = true;
+      setDb(loaded.state);
+    }
+    return loaded.state;
+  };
+
+  const enterShop = async (
+    member: Membership,
+    email: string,
+    userId: string | null,
+    code?: string | null,
+  ) => {
+    const state = (await pullCloudState(member.shopId)) ?? db;
+    const account = state.accounts.find(
+      (item) => item.email.toLowerCase() === email.toLowerCase(),
+    );
+
+    setMembership(member);
+    setShopCode(code ?? (await getShopCode(member.shopId)));
+    setSession(
+      account ?? {
+        id: userId ?? email,
+        name: (member.name ?? email) || 'مستخدم',
+        email,
+        password: '',
+        role: member.role,
+        marketerId: member.marketerId ?? undefined,
+      },
+    );
+    setCloudStatus('ready');
+  };
+
+  const hydrate = async (user: { id: string; email: string | null } | null) => {
+    if (!supabase) return;
+    setUserId(user?.id ?? null);
+    setCloudEmail(user?.email ?? null);
+
+    if (!user) {
+      setMembership(null);
+      setSession(null);
+      setShopCode(null);
+      setLoadError(null);
+      setCloudError(null);
+      setCloudStatus('ready');
+      return;
+    }
+
+    const member = await getMembership(user.id);
+    if (!member) {
+      setMembership(null);
+      setSession(null);
+      setLoadError(null);
+      setCloudStatus('needs-shop');
+      return;
+    }
+
+    await enterShop(member, user.email ?? '', user.id);
+  };
+
+  /* Supabase session + Google redirect handling. */
+  useEffect(() => {
+    if (!supabase) return;
+    let alive = true;
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (!alive) return;
+      const user = data.session?.user;
+      void hydrate(user ? { id: user.id, email: user.email ?? null } : null);
+    });
+
+    const { data } = supabase.auth.onAuthStateChange((_event, authSession) => {
+      if (!alive) return;
+      const user = authSession?.user;
+      void hydrate(user ? { id: user.id, email: user.email ?? null } : null);
+    });
+
+    return () => {
+      alive = false;
+      data.subscription.unsubscribe();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /* Save every change to Supabase, one write after a short pause. */
+  useEffect(() => {
+    if (!supabase || !membership) return;
+    if (loadError) return;
+    if (skipSave.current) {
+      skipSave.current = false;
+      return;
+    }
+    setSyncing('saving');
+    const timer = setTimeout(async () => {
+      const error = await saveShopState(membership.shopId, db, userId);
+      setSyncing(error ? 'error' : 'saved');
+      setCloudError(error);
+    }, 900);
+    return () => clearTimeout(timer);
+  }, [db, membership, userId, loadError]);
+
+  const retryLoad = async () => {
+    if (!membership) return;
+    setSyncing('saving');
+    await pullCloudState(membership.shopId);
+  };
+
+  const applyShop = async (code: string | null, member: Membership) => {
+    await enterShop(member, cloudEmail ?? '', userId, code);
+  };
+
+  const value = useMemo<StoreValue>(() => {
+    const fail = (message: string): never => {
+      throw new Error(message);
+    };
+
+    const ensureStock = (items: { productId: string; qty: number }[], products: Product[]) => {
+      for (const item of items) {
+        const product = products.find((p) => p.id === item.productId);
+        if (!product) fail('القطعة غير موجودة');
+        if (item.qty <= 0) fail('الكمية يجب أن تكون أكبر من صفر');
+        if (item.qty > (product as Product).stock)
+          fail(`الكمية المتوفرة من «${(product as Product).name}» هي ${(product as Product).stock} فقط`);
+      }
+    };
+
+    return {
+      db,
+      session,
+      cloud: {
+        enabled: cloudEnabled,
+        status: cloudStatus,
+        email: cloudEmail,
+        shopCode,
+        syncing,
+        error: cloudError,
+        blocked: loadError !== null,
+        retryLoad,
+      },
+
+      signIn: async (email, password) => {
+        if (supabase) {
+          const { error } = await supabase.auth.signInWithPassword({
+            email: email.trim(),
+            password,
+          });
+          return error ? arabicAuthError(error.message) : null;
+        }
+        const account = db.accounts.find(
+          (item) => item.email.toLowerCase() === email.trim().toLowerCase(),
+        );
+        if (!account) return 'لا يوجد حساب بهذا البريد';
+        if (account.password !== password) return 'كلمة المرور غير صحيحة';
+        setSession(account);
+        return null;
+      },
+
+      signUp: async (email, password) => {
+        if (!supabase) return 'الربط السحابي غير مفعّل';
+        const { data, error } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: { emailRedirectTo: window.location.origin },
+        });
+        if (error) return arabicAuthError(error.message);
+        if (!data.session)
+          return 'أرسلنا رسالة تأكيد إلى بريدك. افتحيها ثم سجّلي الدخول';
+        return null;
+      },
+
+      signInWithGoogle: async () => {
+        if (!supabase) return 'الربط السحابي غير مفعّل بعد';
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider: 'google',
+          options: { redirectTo: window.location.origin },
+        });
+        return error ? arabicAuthError(error.message) : null;
+      },
+
+      createShop: async (name) => {
+        if (!supabase) return 'الربط السحابي غير مفعّل';
+        if (!cloudEmail) return 'سجّلي الدخول أولاً';
+        const result = await createShopRemote(db, name.trim() || db.settings.shopName, cloudEmail);
+        if (result.error || !result.shopId) return result.error ?? 'تعذر إنشاء المتجر';
+        await applyShop(result.code ?? null, {
+          shopId: result.shopId,
+          role: 'merchant',
+          marketerId: null,
+          name: name.trim() || null,
+        });
+        return null;
+      },
+
+      joinShop: async (code) => {
+        if (!supabase) return 'الربط السحابي غير مفعّل';
+        if (!code.trim()) return 'اكتبي كود المتجر';
+        const result = await joinShopRemote(code);
+        if (result.error || !result.shopId || !result.membership)
+          return result.error ?? 'تعذر الانضمام';
+        await applyShop(code.trim().toUpperCase(), result.membership);
+        return null;
+      },
+
+      signOut: () => {
+        setSession(null);
+        setMembership(null);
+        setShopCode(null);
+        setSyncing('idle');
+        setLoadError(null);
+        setCloudError(null);
+        if (supabase) void signOutCloud();
+      },
+
+      saveProduct: (product) =>
+        setDb((prev) => {
+          const exists = prev.products.some((p) => p.id === product.id);
+          return {
+            ...prev,
+            products: exists
+              ? prev.products.map((p) => (p.id === product.id ? product : p))
+              : [{ ...product, id: product.id || uid() }, ...prev.products],
+          };
+        }),
+
+      deleteProduct: (id) =>
+        setDb((prev) => {
+          const used = prev.sales.some((sale) => sale.items.some((item) => item.productId === id));
+          if (used) fail('لا يمكن حذف قطعة لها حركات بيع. عدّل الكمية بدلاً من الحذف.');
+          return { ...prev, products: prev.products.filter((p) => p.id !== id) };
+        }),
+
+      saveCustomer: (customer) =>
+        setDb((prev) => {
+          const exists = prev.customers.some((c) => c.id === customer.id);
+          return {
+            ...prev,
+            customers: exists
+              ? prev.customers.map((c) => (c.id === customer.id ? customer : c))
+              : [{ ...customer, id: customer.id || uid() }, ...prev.customers],
+          };
+        }),
+
+      saveMarketer: (marketer) =>
+        setDb((prev) => {
+          const exists = prev.marketers.some((m) => m.id === marketer.id);
+          return {
+            ...prev,
+            marketers: exists
+              ? prev.marketers.map((m) => (m.id === marketer.id ? marketer : m))
+              : [{ ...marketer, id: marketer.id || uid() }, ...prev.marketers],
+          };
+        }),
+
+      saveSupplier: (supplier) =>
+        setDb((prev) => {
+          const exists = prev.suppliers.some((s) => s.id === supplier.id);
+          return {
+            ...prev,
+            suppliers: exists
+              ? prev.suppliers.map((s) => (s.id === supplier.id ? supplier : s))
+              : [{ ...supplier, id: supplier.id || uid() }, ...prev.suppliers],
+          };
+        }),
+
+      addSale: (input) => {
+        if (!input.customerId) fail('اختر العميلة');
+        if (!input.marketerId) fail('اختر المسوقة');
+        if (input.items.length === 0) fail('أضف قطعة واحدة على الأقل');
+        ensureStock(input.items, db.products);
+
+        const marketer =
+          db.marketers.find((m) => m.id === input.marketerId) ?? fail('المسوقة غير موجودة');
+
+        const items = input.items.map((line) => {
+          const product = db.products.find((p) => p.id === line.productId) as Product;
+          return {
+            productId: line.productId,
+            qty: line.qty,
+            price: line.price,
+            cost: product.cost,
+            commission: line.commission,
+          };
+        });
+
+        const gross = items.reduce((sum, item) => sum + item.qty * item.price, 0);
+        const discount = Math.min(Math.max(0, input.discount), gross);
+        const base = items.reduce((sum, item) => sum + item.qty * item.commission, 0);
+        const tier = marketerLevel(db, marketer).tier;
+        const bonusRate = TIER_BONUS[tier];
+        const bonus = round(base * bonusRate);
+
+        const sale: Sale = {
+          id: uid(),
+          invoiceNo: `INV-${1000 + db.sales.length + 1}`,
+          date: today(),
+          customerId: input.customerId,
+          marketerId: input.marketerId,
+          items,
+          discount,
+          paid: Math.min(Math.max(0, input.paid), gross - discount),
+          commissionTotal: round(base + bonus),
+          costTotal: items.reduce((sum, item) => sum + item.qty * item.cost, 0),
+          tierBonus: bonus,
+          note: input.note,
+        };
+
+        setDb((prev) => ({
+          ...prev,
+          sales: [sale, ...prev.sales],
+          products: prev.products.map((product) => {
+            const sold = items.find((item) => item.productId === product.id);
+            return sold ? { ...product, stock: product.stock - sold.qty } : product;
+          }),
+        }));
+        return sale;
+      },
+
+      addPurchase: (input) => {
+        if (!input.supplierId) fail('اختر المورد');
+        if (input.items.length === 0) fail('أضف قطعة واحدة على الأقل');
+        const total = input.items.reduce((sum, item) => sum + item.qty * item.cost, 0);
+        const purchase: Purchase = {
+          id: uid(),
+          ref: `PUR-${2000 + db.purchases.length + 1}`,
+          date: input.date ?? today(),
+          supplierId: input.supplierId,
+          items: input.items,
+          paid: Math.min(Math.max(0, input.paid), total),
+        };
+        setDb((prev) => ({
+          ...prev,
+          purchases: [purchase, ...prev.purchases],
+          products: prev.products.map((product) => {
+            const bought = input.items.find((item) => item.productId === product.id);
+            return bought ? { ...product, stock: product.stock + bought.qty } : product;
+          }),
+        }));
+        return purchase;
+      },
+
+      addReturn: (input) => {
+        if (input.items.length === 0) fail('أضف قطعة واحدة على الأقل');
+        if (!input.customerId) fail('اختر العميلة');
+        const doc: ReturnDoc = {
+          id: uid(),
+          ref: `RET-${3000 + db.returns.length + 1}`,
+          date: today(),
+          saleId: input.saleId,
+          customerId: input.customerId,
+          marketerId: input.marketerId,
+          items: input.items,
+          refund: input.refund,
+          note: input.note,
+        };
+        setDb((prev) => ({
+          ...prev,
+          returns: [doc, ...prev.returns],
+          products: prev.products.map((product) => {
+            const back = input.items.find((item) => item.productId === product.id);
+            return back ? { ...product, stock: product.stock + back.qty } : product;
+          }),
+        }));
+        return doc;
+      },
+
+      addPayment: (input) => {
+        if (input.amount <= 0) fail('المبلغ يجب أن يكون أكبر من صفر');
+        const payment: Payment = { id: uid(), date: today(), ...input };
+        setDb((prev) => ({ ...prev, payments: [payment, ...prev.payments] }));
+        return payment;
+      },
+
+      addAccount: (account) =>
+        setDb((prev) => {
+          if (prev.accounts.some((a) => a.email.toLowerCase() === account.email.toLowerCase()))
+            fail('هذا البريد مستخدم بالفعل');
+          return { ...prev, accounts: [...prev.accounts, { ...account, id: account.id || uid() }] };
+        }),
+
+      deleteAccount: (id) =>
+        setDb((prev) => ({
+          ...prev,
+          accounts: prev.accounts.filter((account) => account.id !== id || account.role === 'merchant'),
+        })),
+
+      updateSettings: (settings) => setDb((prev) => ({ ...prev, settings })),
+
+      resetDemo: () => setDb(seedDatabase()),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    db,
+    session,
+    cloudStatus,
+    cloudEmail,
+    shopCode,
+    syncing,
+    cloudError,
+    membership,
+    userId,
+    loadError,
+  ]);
+
+  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
+}
+
+export function useStore() {
+  const context = useContext(StoreContext);
+  if (!context) throw new Error('useStore must be used inside StoreProvider');
+  return context;
+}
+
+/** Convenience for pages that only need the data and its money helpers. */
+export function useSaleSum(sale: Sale) {
+  return saleTotal(sale);
+}
+
+export function useReturnSum(doc: ReturnDoc) {
+  return returnTotal(doc);
+}

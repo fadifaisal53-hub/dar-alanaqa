@@ -1,0 +1,1 @@
+"""Local model provider adapters (Ollama / OpenAI-compatible). No model is bundled."""

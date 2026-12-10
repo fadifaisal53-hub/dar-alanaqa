@@ -1,0 +1,17 @@
+{
+  "note": "Sample-data evaluation set. Expected values name the document that should be retrieved; null means the query has no answer in this corpus.",
+  "queries": [
+    { "id": "ar-1", "language": "ar", "query": "لماذا ترتفع حرارة المدن ليلا", "expected": "urban-heat-ar.md" },
+    { "id": "ar-2", "language": "ar", "query": "دور الأسفلت في تخزين الحرارة", "expected": "urban-heat-ar.md" },
+    { "id": "ar-3", "language": "ar", "query": "كيف تخفض الأشجار حرارة المدينة", "expected": "urban-heat-ar.md" },
+    { "id": "ar-4", "language": "ar", "query": "كم كيلوواط ساعة تستهلك تحلية متر مكعب", "expected": "desalination-ar.md" },
+    { "id": "ar-5", "language": "ar", "query": "ما هو التناضح العكسي في تحلية المياه", "expected": "desalination-ar.md" },
+    { "id": "ar-6", "language": "ar", "query": "تأثير الغبار على إنتاج الألواح الشمسية", "expected": "solar-ar.md" },
+    { "id": "ar-7", "language": "ar", "query": "انخفاض كفاءة الألواح عند ارتفاع الحرارة", "expected": "solar-ar.md" },
+    { "id": "en-1", "language": "en", "query": "asphalt stores solar energy at night", "expected": "urban-heat-en.md" },
+    { "id": "en-2", "language": "en", "query": "reverse osmosis energy per cubic metre", "expected": "desalination-en.md" },
+    { "id": "en-3", "language": "en", "query": "temperature coefficient of photovoltaic efficiency", "expected": "solar-en.md" },
+    { "id": "ar-x", "language": "ar", "query": "كم عدد أقمار المشتري", "expected": null },
+    { "id": "en-x", "language": "en", "query": "how many moons does jupiter have", "expected": null }
+  ]
+}

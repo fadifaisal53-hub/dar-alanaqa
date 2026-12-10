@@ -1,0 +1,172 @@
+import { useState } from 'react';
+import { Cloud, CloudCheck, Copy, DatabaseBackup, LogOut, RefreshCw, Save } from 'lucide-react';
+import { useStore } from '@/lib/store';
+import { Button, Card, Field, Input, SectionTitle, useToast } from '@/components/ui';
+
+const syncLabel = {
+  idle: 'جاهزة',
+  saving: 'جارٍ الحفظ…',
+  saved: 'محفوظة على الإنترنت',
+  error: 'تعذر الحفظ',
+} as const;
+
+export default function SettingsPage() {
+  const { db, cloud, updateSettings, resetDemo, signOut } = useStore();
+  const toast = useToast();
+  const [shopName, setShopName] = useState(db.settings.shopName);
+  const [currency, setCurrency] = useState(db.settings.currency);
+  const [countryCode, setCountryCode] = useState(db.settings.countryCode);
+  const [lowStock, setLowStock] = useState(db.settings.lowStock);
+
+  return (
+    <div className="space-y-4">
+      <SectionTitle title="الإعدادات" subtitle="بيانات المتجر والطباعة والنسخ الاحتياطي" />
+
+      {cloud.blocked ? (
+        <Card className="space-y-2 border-bad/30">
+          <p className="font-bold text-sm text-bad">الحفظ متوقف</p>
+          <p className="text-[0.72rem] text-muted leading-relaxed">
+            لم تُحمّل بيانات المتجر من السحابة. لذلك لا يُرفع أي تعديل من هذا الجهاز فوق بيانات
+            السحابة. تحققي من الشبكة ثم أعيدي المحاولة.
+          </p>
+          <Button variant="soft" onClick={() => void cloud.retryLoad()}>
+            <RefreshCw size={16} /> إعادة تحميل بيانات السحابة
+          </Button>
+        </Card>
+      ) : null}
+
+      <Card className="space-y-3">
+        <Field label="اسم المتجر">
+          <Input value={shopName} onChange={(event) => setShopName(event.target.value)} />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="العملة">
+            <Input value={currency} onChange={(event) => setCurrency(event.target.value)} />
+          </Field>
+          <Field label="مفتاح الدولة" hint="لأرقام واتساب، مثل 966">
+            <Input dir="ltr" value={countryCode} onChange={(event) => setCountryCode(event.target.value)} />
+          </Field>
+        </div>
+        <Field label="حد التنبيه للمخزون">
+          <Input
+            type="number"
+            value={lowStock}
+            onChange={(event) => setLowStock(Number(event.target.value))}
+          />
+        </Field>
+        <Button
+          variant="gold"
+          className="w-full"
+          onClick={() => {
+            updateSettings({ shopName, currency, countryCode, lowStock });
+            toast('تم حفظ الإعدادات');
+          }}
+        >
+          <Save size={16} /> حفظ
+        </Button>
+      </Card>
+
+      {cloud.enabled ? (
+        <Card className="space-y-3">
+          <div className="flex items-start gap-3">
+            <span className="grid place-items-center size-10 rounded-xl bg-ink text-gold shrink-0">
+              <CloudCheck size={18} />
+            </span>
+            <div className="flex-1 min-w-0">
+              <p className="font-bold text-sm">المزامنة السحابية</p>
+              <p className="text-[0.7rem] text-muted mt-1 break-all" dir="ltr">
+                {cloud.email}
+              </p>
+            </div>
+            <span
+              className={`shrink-0 rounded-full px-2.5 py-1 text-[0.62rem] font-bold ${
+                cloud.syncing === 'error' ? 'bg-[#fbeae6] text-bad' : 'bg-ok/10 text-ok'
+              }`}
+            >
+              {syncLabel[cloud.syncing]}
+            </span>
+          </div>
+
+          {cloud.shopCode ? (
+            <div className="rounded-xl bg-cream-2 p-3">
+              <p className="text-[0.68rem] text-muted">كود المتجر للانضمام من جهاز آخر</p>
+              <div className="flex items-center justify-between gap-2 mt-1">
+                <span className="font-bold tracking-[0.2em]" dir="ltr">
+                  {cloud.shopCode}
+                </span>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(cloud.shopCode ?? '');
+                      toast('تم نسخ الكود');
+                    } catch {
+                      toast('انسخي الكود يدوياً', 'bad');
+                    }
+                  }}
+                  className="text-gold-deep flex items-center gap-1 text-xs font-bold"
+                >
+                  <Copy size={14} /> نسخ
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {cloud.error ? (
+            <p className="text-[0.7rem] text-bad leading-relaxed">
+              {cloud.blocked ? 'تعذر تحميل البيانات: ' : 'مشكلة في الحفظ: '}
+              {cloud.error}
+            </p>
+          ) : (
+            <p className="text-[0.7rem] text-muted leading-relaxed flex items-center gap-1.5">
+              <RefreshCw size={13} /> كل تعديل تحفظينه يُرفع تلقائياً، ويظهر على أي هاتف تسجّلين فيه.
+            </p>
+          )}
+        </Card>
+      ) : (
+        <Card className="space-y-3">
+          <div className="flex items-start gap-3">
+            <span className="grid place-items-center size-10 rounded-xl bg-ink text-gold shrink-0">
+              <Cloud size={18} />
+            </span>
+            <div>
+              <p className="font-bold text-sm">المزامنة السحابية غير مفعّلة</p>
+              <p className="text-[0.7rem] text-muted leading-relaxed mt-1">
+                البيانات محفوظة على هذا الجهاز فقط. لتشغيل السحابة وجوجل: أنشئي مشروع Supabase،
+                نفّذي ملف الجداول، ثم ضعي المفتاحين في ملف <code className="font-bold">.env</code>{' '}
+                وأعيدي تشغيل التطبيق. الخطوات كاملة في ملف{' '}
+                <code className="font-bold">apps/fashion/SUPABASE_SETUP.md</code>.
+              </p>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      <Card className="space-y-3">
+        <div className="flex items-center gap-3">
+          <DatabaseBackup size={18} className="text-gold-deep" />
+          <p className="text-sm font-bold">بيانات تجريبية</p>
+        </div>
+        <p className="text-[0.7rem] text-muted">
+          يعيد التطبيق بيانات العرض الافتراضية ويحذف التعديلات الحالية. في وضع السحابة يُرفع هذا
+          التغيير لكل الأجهزة.
+        </p>
+        <Button
+          variant="danger"
+          onClick={() => {
+            if (window.confirm('هل تريد إعادة البيانات التجريبية؟')) {
+              resetDemo();
+              toast('تمت إعادة البيانات التجريبية');
+            }
+          }}
+        >
+          إعادة البيانات التجريبية
+        </Button>
+      </Card>
+
+      <Button variant="soft" className="w-full" onClick={signOut}>
+        <LogOut size={16} /> تسجيل الخروج
+      </Button>
+    </div>
+  );
+}

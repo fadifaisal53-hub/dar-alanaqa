@@ -1,0 +1,10 @@
+{
+  "queries": 12,
+  "answerable": 10,
+  "recallAt3": 1.0,
+  "mrr": 1.0,
+  "citationSupport": 1.0,
+  "refusalAccuracy": 1.0,
+  "arabicQueries": 7,
+  "arabicRecallAt3": 1.0
+}
