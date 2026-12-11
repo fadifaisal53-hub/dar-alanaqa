@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { MessageCircle, Plus, Printer, Trash2 } from 'lucide-react';
+import { MessageCircle, Pencil, Plus, Printer, Trash2 } from 'lucide-react';
 import { useStore, uid } from '@/lib/store';
 import type { Product, Sale } from '@/lib/types';
 import { NewItemForm, type NewItemDraft } from '@/components/NewItemForm';
@@ -26,7 +26,7 @@ type Line = { productId: string; qty: number; price: number; commission: number 
 type Filter = 'today' | 'week' | 'all';
 
 export default function SalesPage() {
-  const { db, session, addSale, saveCustomer } = useStore();
+  const { db, session, addSale, updateSale, saveCustomer } = useStore();
   const toast = useToast();
   const [addingItem, setAddingItem] = useState(false);
   /* New pieces stay here until the invoice is saved. */
@@ -34,6 +34,7 @@ export default function SalesPage() {
   const [params, setParams] = useSearchParams();
   const [filter, setFilter] = useState<Filter>('all');
   const [open, setOpen] = useState(params.get('new') === '1');
+  const [editing, setEditing] = useState<Sale | null>(null);
   const [invoice, setInvoice] = useState<Sale | null>(null);
   const [customerId, setCustomerId] = useState(() =>
     params.get('new') === '1' ? (db.customers[0]?.id ?? '') : '',
@@ -71,6 +72,7 @@ export default function SalesPage() {
   const total = Math.max(0, subtotal - discount);
 
   const openNew = () => {
+    setEditing(null);
     setCustomerId(db.customers[0]?.id ?? '');
     setMarketerId(session?.role === 'merchant' ? (db.marketers[0]?.id ?? '') : (session?.marketerId ?? ''));
     setLines(
@@ -90,7 +92,28 @@ export default function SalesPage() {
     setParams(params, { replace: true });
   };
 
+  const startEdit = (sale: Sale) => {
+    setEditing(sale);
+    setCustomerId(sale.customerId);
+    setMarketerId(sale.marketerId);
+    setLines(
+      sale.items.map((item) => ({
+        productId: item.productId,
+        qty: item.qty,
+        price: item.price,
+        commission: item.commission,
+      })),
+    );
+    setDiscount(sale.discount);
+    setPaid(sale.paid);
+    setNote(sale.note ?? '');
+    setPending([]);
+    setAddingItem(false);
+    setOpen(true);
+  };
+
   const closeNew = () => {
+    setEditing(null);
     setPending([]);
     setAddingItem(false);
     setOpen(false);
@@ -137,23 +160,22 @@ export default function SalesPage() {
 
   const save = () => {
     try {
-      const sale = addSale(
-        {
-          customerId,
-          marketerId,
-          items: lines.filter((line) => line.productId && line.qty > 0),
-          discount,
-          paid: paid || 0,
-          note,
-        },
-        pending,
-      );
+      const input = {
+        customerId,
+        marketerId,
+        items: lines.filter((line) => line.productId && line.qty > 0),
+        discount,
+        paid: paid || 0,
+        note,
+      };
+      const sale = editing ? updateSale(editing.id, input) : addSale(input, pending);
       setPending([]);
+      setEditing(null);
       setOpen(false);
       params.delete('new');
       setParams(params, { replace: true });
       setInvoice(sale);
-      toast('تم تسجيل البيع وتحديث المخزون');
+      toast(editing ? 'تم تعديل الفاتورة' : 'تم تسجيل البيع وتحديث المخزون');
     } catch (error) {
       toast((error as Error).message, 'bad');
     }
@@ -270,6 +292,13 @@ export default function SalesPage() {
                     <MessageCircle size={17} />
                   </button>
                   <button
+                    onClick={() => startEdit(sale)}
+                    className="grid place-items-center size-9 rounded-xl bg-cream-2 border border-sand"
+                    aria-label="تعديل"
+                  >
+                    <Pencil size={16} />
+                  </button>
+                  <button
                     onClick={() => printSale(sale)}
                     className="grid place-items-center size-9 rounded-xl bg-cream-2 border border-sand"
                     aria-label="طباعة"
@@ -286,7 +315,7 @@ export default function SalesPage() {
       <Modal
         open={open}
         onClose={closeNew}
-        title="بيع جديد"
+        title={editing ? `تعديل الفاتورة ${editing.invoiceNo}` : 'بيع جديد'}
         wide
         footer={
           <div className="flex items-center gap-2">
@@ -295,7 +324,7 @@ export default function SalesPage() {
               <p className="font-bold">{money(total, currency)}</p>
             </div>
             <Button variant="gold" size="lg" onClick={save}>
-              تسجيل البيع
+              {editing ? 'حفظ التعديل' : 'تسجيل البيع'}
             </Button>
           </div>
         }

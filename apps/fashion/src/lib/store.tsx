@@ -86,6 +86,12 @@ export interface PurchaseInput {
   date?: string;
 }
 
+/** Sale prices typed in a purchase invoice, so the shop price follows the new cost. */
+export interface SellPrice {
+  productId: string;
+  price: number;
+}
+
 export interface ReturnInput {
   saleId?: string;
   customerId: string;
@@ -139,7 +145,9 @@ interface StoreValue {
   saveSupplier: (supplier: Supplier) => void;
   /** newProducts are created in the same update, for items typed in the invoice. */
   addSale: (input: SaleInput, newProducts?: Product[]) => Sale;
-  addPurchase: (input: PurchaseInput, newProducts?: Product[]) => Purchase;
+  addPurchase: (input: PurchaseInput, newProducts?: Product[], sellPrices?: SellPrice[]) => Purchase;
+  updateSale: (id: string, input: SaleInput) => Sale;
+  updatePurchase: (id: string, input: PurchaseInput, sellPrices?: SellPrice[]) => Purchase;
   addReturn: (input: ReturnInput) => ReturnDoc;
   addPayment: (input: PaymentInput) => Payment;
   addAccount: (account: Account) => void;
@@ -561,7 +569,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return sale;
       },
 
-      addPurchase: (input, newProducts = []) => {
+      addPurchase: (input, newProducts = [], sellPrices = []) => {
         if (!input.supplierId) fail('اختر المورد');
         if (input.items.length === 0) fail('أضف قطعة واحدة على الأقل');
         const total = input.items.reduce((sum, item) => sum + item.qty * item.cost, 0);
@@ -573,16 +581,109 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           items: input.items,
           paid: Math.min(Math.max(0, input.paid), total),
         };
+        const withPrice = (product: Product) => {
+          const next = sellPrices.find((row) => row.productId === product.id);
+          return next && next.price > 0 ? { ...product, price: next.price } : product;
+        };
         const boughtStock = (list: Product[]) =>
           list.map((product) => {
             const bought = input.items.find((item) => item.productId === product.id);
-            return bought ? { ...product, stock: product.stock + bought.qty } : product;
+            return bought ? withPrice({ ...product, stock: product.stock + bought.qty }) : product;
           });
 
         setDb((prev) => ({
           ...prev,
           purchases: [purchase, ...prev.purchases],
           products: [...boughtStock(newProducts), ...boughtStock(prev.products)],
+        }));
+        return purchase;
+      },
+
+      updateSale: (id, input) => {
+        const existing = db.sales.find((sale) => sale.id === id) ?? fail('الفاتورة غير موجودة');
+        if (!input.customerId) fail('اختر العميلة');
+        if (!input.marketerId) fail('اختر المسوقة');
+        if (input.items.length === 0) fail('أضف قطعة واحدة على الأقل');
+
+        const items = input.items.map((line) => {
+          const product = db.products.find((p) => p.id === line.productId) ?? fail('القطعة غير موجودة');
+          const before = existing.items
+            .filter((item) => item.productId === line.productId)
+            .reduce((sum, item) => sum + item.qty, 0);
+          if (product.stock + before < line.qty) fail(`المخزون لا يكفي في ${product.name}`);
+          return {
+            productId: line.productId,
+            qty: line.qty,
+            price: line.price,
+            cost: product.cost,
+            commission: line.commission,
+          };
+        });
+
+        const marketer = db.marketers.find((m) => m.id === input.marketerId) ?? fail('المسوقة غير موجودة');
+        const gross = items.reduce((sum, item) => sum + item.qty * item.price, 0);
+        const discount = Math.min(Math.max(0, input.discount), gross);
+        const base = items.reduce((sum, item) => sum + item.qty * item.commission, 0);
+        const bonus = round(base * TIER_BONUS[marketerLevel(db, marketer).tier]);
+        const sale: Sale = {
+          ...existing,
+          customerId: input.customerId,
+          marketerId: input.marketerId,
+          items,
+          discount,
+          paid: Math.min(Math.max(0, input.paid), gross - discount),
+          commissionTotal: round(base + bonus),
+          costTotal: items.reduce((sum, item) => sum + item.qty * item.cost, 0),
+          tierBonus: bonus,
+          note: input.note,
+        };
+
+        setDb((prev) => ({
+          ...prev,
+          sales: prev.sales.map((row) => (row.id === id ? sale : row)),
+          products: prev.products.map((product) => {
+            const before = existing.items
+              .filter((item) => item.productId === product.id)
+              .reduce((sum, item) => sum + item.qty, 0);
+            const after = items
+              .filter((item) => item.productId === product.id)
+              .reduce((sum, item) => sum + item.qty, 0);
+            return before === after ? product : { ...product, stock: product.stock + before - after };
+          }),
+        }));
+        return sale;
+      },
+
+      updatePurchase: (id, input, sellPrices = []) => {
+        const existing =
+          db.purchases.find((purchase) => purchase.id === id) ?? fail('الفاتورة غير موجودة');
+        if (!input.supplierId) fail('اختر المورد');
+        if (input.items.length === 0) fail('أضف قطعة واحدة على الأقل');
+        const total = input.items.reduce((sum, item) => sum + item.qty * item.cost, 0);
+        const purchase: Purchase = {
+          ...existing,
+          date: input.date ?? existing.date,
+          supplierId: input.supplierId,
+          items: input.items,
+          paid: Math.min(Math.max(0, input.paid), total),
+        };
+
+        setDb((prev) => ({
+          ...prev,
+          purchases: prev.purchases.map((row) => (row.id === id ? purchase : row)),
+          products: prev.products.map((product) => {
+            const before = existing.items
+              .filter((item) => item.productId === product.id)
+              .reduce((sum, item) => sum + item.qty, 0);
+            const after = input.items
+              .filter((item) => item.productId === product.id)
+              .reduce((sum, item) => sum + item.qty, 0);
+            const next = sellPrices.find((row) => row.productId === product.id);
+            const priced = next && next.price > 0 ? { ...product, price: next.price } : product;
+            return before === after && priced === product
+              ? product
+              : { ...priced, stock: product.stock - before + after };
+          }),
         }));
         return purchase;
       },

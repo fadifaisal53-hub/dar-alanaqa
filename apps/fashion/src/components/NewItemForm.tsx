@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
-import { Button, Field, Input, useToast } from './ui';
+import { Button, Field, Input, cx, useToast } from './ui';
+
+/** Common sizes. Tapped from a scrolling row, not typed. */
+const SIZE_OPTIONS = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'مقاس واحد', '36', '38', '40', '42', '44', '46'];
 
 export interface NewItemDraft {
   name: string;
@@ -40,6 +43,14 @@ export function NewItemForm({
 
   const setRow = (index: number, patch: Partial<SizeRow>) =>
     setSizes((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+
+  /* Fill the first empty size row, or add a row for the tapped size. */
+  const pickSize = (size: string) =>
+    setSizes((prev) => {
+      const empty = prev.findIndex((row) => !row.size.trim());
+      if (empty >= 0) return prev.map((row, i) => (i === empty ? { ...row, size } : row));
+      return [...prev, { size, qty: 1 }];
+    });
 
   const qtyTotal = sizes.reduce((sum, row) => sum + row.qty, 0);
   const total = qtyTotal * price;
@@ -103,6 +114,24 @@ export function NewItemForm({
             <Plus size={13} /> إضافة مقاس
           </button>
         </div>
+        <div className="flex gap-1.5 overflow-x-auto pb-1.5">
+          {SIZE_OPTIONS.map((size) => (
+            <button
+              key={size}
+              type="button"
+              onClick={() => pickSize(size)}
+              className={cx(
+                'shrink-0 rounded-full border px-2.5 py-1 text-[0.68rem] font-semibold',
+                sizes.some((row) => row.size.trim() === size)
+                  ? 'border-gold bg-gold/15 text-gold-deep'
+                  : 'border-sand bg-white/80 text-muted',
+              )}
+            >
+              {size}
+            </button>
+          ))}
+        </div>
+
         {sizes.map((row, index) => (
           <div key={index} className="flex items-end gap-2">
             <Field label="المقاس" className="flex-1">

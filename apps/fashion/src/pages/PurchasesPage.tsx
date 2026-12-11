@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Plus, Printer, Trash2, Truck } from 'lucide-react';
+import { Pencil, Plus, Printer, Trash2, Truck } from 'lucide-react';
 import { useStore, uid } from '@/lib/store';
 import type { Product, Purchase } from '@/lib/types';
 import { NewItemForm, type NewItemDraft } from '@/components/NewItemForm';
@@ -19,10 +19,10 @@ import {
   useToast,
 } from '@/components/ui';
 
-type Line = { productId: string; qty: number; cost: number };
+type Line = { productId: string; qty: number; cost: number; sell: number };
 
 export default function PurchasesPage() {
-  const { db, addPurchase, saveSupplier } = useStore();
+  const { db, addPurchase, updatePurchase, saveSupplier } = useStore();
   const toast = useToast();
   const [addingItem, setAddingItem] = useState(false);
   /* New pieces stay here until the invoice is saved. */
@@ -33,9 +33,17 @@ export default function PurchasesPage() {
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [paid, setPaid] = useState(0);
   const [invoice, setInvoice] = useState<Purchase | null>(null);
+  const [editing, setEditing] = useState<Purchase | null>(null);
   const [lines, setLines] = useState<Line[]>(() =>
     params.get('new') === '1' && db.products[0]
-      ? [{ productId: db.products[0].id, qty: 1, cost: db.products[0].cost }]
+      ? [
+          {
+            productId: db.products[0].id,
+            qty: 1,
+            cost: db.products[0].cost,
+            sell: db.products[0].price,
+          },
+        ]
       : [],
   );
   const currency = db.settings.currency;
@@ -48,10 +56,18 @@ export default function PurchasesPage() {
   );
 
   const startNew = () => {
+    setEditing(null);
     setSupplierId(db.suppliers[0]?.id ?? '');
     setLines(
       db.products[0]
-        ? [{ productId: db.products[0].id, qty: 1, cost: db.products[0].cost }]
+        ? [
+            {
+              productId: db.products[0].id,
+              qty: 1,
+              cost: db.products[0].cost,
+              sell: db.products[0].price,
+            },
+          ]
         : [],
     );
     setPaid(0);
@@ -59,7 +75,26 @@ export default function PurchasesPage() {
     setOpen(true);
   };
 
+  const startEdit = (purchase: Purchase) => {
+    setEditing(purchase);
+    setSupplierId(purchase.supplierId);
+    setDate(purchase.date);
+    setPaid(purchase.paid);
+    setLines(
+      purchase.items.map((item) => ({
+        productId: item.productId,
+        qty: item.qty,
+        cost: item.cost,
+        sell: db.products.find((p) => p.id === item.productId)?.price ?? 0,
+      })),
+    );
+    setPending([]);
+    setAddingItem(false);
+    setOpen(true);
+  };
+
   const close = () => {
+    setEditing(null);
     setPending([]);
     setAddingItem(false);
     setOpen(false);
@@ -79,7 +114,7 @@ export default function PurchasesPage() {
         cost: draft.price,
         commission: 0,
       },
-      line: { qty: draft.qty, cost: draft.price },
+      line: { qty: draft.qty, cost: draft.price, sell: draft.sellPrice },
     }));
     setPending((prev) => [...prev, ...made.map((item) => item.product)]);
     setLines((prev) => [
@@ -92,15 +127,25 @@ export default function PurchasesPage() {
 
   const save = () => {
     try {
-      addPurchase(
-        { supplierId, items: lines.filter((line) => line.qty > 0), paid, date },
-        pending,
-      );
+      const input = {
+        supplierId,
+        items: lines
+          .filter((line) => line.qty > 0 && line.productId)
+          .map((line) => ({ productId: line.productId, qty: line.qty, cost: line.cost })),
+        paid,
+        date,
+      };
+      const sellPrices = lines
+        .filter((line) => line.productId && line.sell > 0)
+        .map((line) => ({ productId: line.productId, price: line.sell }));
+      if (editing) updatePurchase(editing.id, input, sellPrices);
+      else addPurchase(input, pending, sellPrices);
       setPending([]);
+      setEditing(null);
       setOpen(false);
       params.delete('new');
       setParams(params, { replace: true });
-      toast('تم تسجيل الشراء وزيادة المخزون');
+      toast(editing ? 'تم تعديل فاتورة الشراء' : 'تم تسجيل الشراء وزيادة المخزون');
     } catch (error) {
       toast((error as Error).message, 'bad');
     }
@@ -195,6 +240,13 @@ export default function PurchasesPage() {
                     عرض الفاتورة
                   </Button>
                   <button
+                    onClick={() => startEdit(purchase)}
+                    className="grid place-items-center size-9 rounded-xl bg-cream-2 border border-sand"
+                    aria-label="تعديل"
+                  >
+                    <Pencil size={16} />
+                  </button>
+                  <button
                     onClick={() => printPurchase(purchase)}
                     className="grid place-items-center size-9 rounded-xl bg-cream-2 border border-sand"
                     aria-label="طباعة"
@@ -211,7 +263,7 @@ export default function PurchasesPage() {
       <Modal
         open={open}
         onClose={close}
-        title="فاتورة شراء جديدة"
+        title={editing ? `تعديل فاتورة ${editing.ref}` : 'فاتورة شراء جديدة'}
         wide
         footer={
           <div className="flex items-center gap-2">
@@ -220,7 +272,7 @@ export default function PurchasesPage() {
               <p className="font-bold">{money(total, currency)}</p>
             </div>
             <Button variant="gold" size="lg" onClick={save}>
-              حفظ واستلام
+              {editing ? 'حفظ التعديل' : 'حفظ واستلام'}
             </Button>
           </div>
         }
@@ -258,7 +310,10 @@ export default function PurchasesPage() {
               onClick={() => {
                 const first = db.products[0];
                 if (first)
-                  setLines((prev) => [...prev, { productId: first.id, qty: 1, cost: first.cost }]);
+                  setLines((prev) => [
+                    ...prev,
+                    { productId: first.id, qty: 1, cost: first.cost, sell: first.price },
+                  ]);
               }}
               className="text-xs font-bold text-gold-deep flex items-center gap-1"
             >
@@ -297,6 +352,7 @@ export default function PurchasesPage() {
                               ...item,
                               productId: id,
                               cost: products.find((p) => p.id === id)?.cost ?? item.cost,
+                              sell: products.find((p) => p.id === id)?.price ?? item.sell,
                             }
                           : item,
                       ),
@@ -319,7 +375,7 @@ export default function PurchasesPage() {
                   <Trash2 size={16} />
                 </button>
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 <Field label="الكمية المستلمة">
                   <Input
                     className="!py-2"
@@ -344,6 +400,20 @@ export default function PurchasesPage() {
                       setLines((prev) =>
                         prev.map((item, i) =>
                           i === index ? { ...item, cost: Number(event.target.value) } : item,
+                        ),
+                      )
+                    }
+                  />
+                </Field>
+                <Field label="سعر البيع">
+                  <Input
+                    className="!py-2"
+                    type="number"
+                    value={line.sell || ''}
+                    onChange={(event) =>
+                      setLines((prev) =>
+                        prev.map((item, i) =>
+                          i === index ? { ...item, sell: Number(event.target.value) } : item,
                         ),
                       )
                     }
