@@ -6,6 +6,7 @@ import {
   DatabaseBackup,
   Download,
   Fingerprint,
+  History,
   LogOut,
   Palette,
   RefreshCw,
@@ -16,7 +17,14 @@ import {
 import { useStore } from '@/lib/store';
 import type { ThemeId } from '@/lib/types';
 import { APP_VERSION, checkForUpdate, openRelease, type UpdateCheck } from '@/lib/update';
-import { downloadBackup, parseBackup } from '@/lib/backup';
+import {
+  downloadBackup,
+  listSnapshots,
+  parseBackup,
+  readSnapshot,
+  saveSnapshot,
+  type SnapshotMeta,
+} from '@/lib/backup';
 import {
   disableQuickUnlock,
   enableQuickUnlock,
@@ -61,6 +69,40 @@ export default function SettingsPage() {
   const [theme, setTheme] = useState<ThemeId>(db.settings.theme ?? 'gold');
   const [check, setCheck] = useState<UpdateCheck | null>(null);
   const [checking, setChecking] = useState(false);
+  const [snapshots, setSnapshots] = useState<SnapshotMeta[]>(() => listSnapshots());
+
+  const when = (iso: string) => new Date(iso).toLocaleString('ar-EG-u-nu-latn');
+
+  /*
+   * A copy is taken before every step that cannot be undone. When the phone has
+   * no room, the step stops instead of losing the shop.
+   */
+  const keepCopy = (reason: string) => {
+    try {
+      saveSnapshot(db, reason);
+      setSnapshots(listSnapshots());
+      return true;
+    } catch (error) {
+      toast((error as Error).message, 'bad');
+      return false;
+    }
+  };
+
+  const restoreCopy = async (snapshot: SnapshotMeta) => {
+    const ok = await confirm({
+      title: 'استعادة نسخة الأمان',
+      message: `ستعود بيانات المتجر كما كانت في ${when(snapshot.at)}. أي تعديل بعد ذلك يُستبدل. هل تريد المتابعة؟`,
+      okLabel: 'نعم، استعد',
+    });
+    if (!ok) return;
+    const data = readSnapshot(snapshot.id);
+    if (!data) {
+      toast('النسخة غير موجودة على الهاتف', 'bad');
+      return;
+    }
+    replaceDatabase(data);
+    toast('رجعت البيانات من نسخة الأمان');
+  };
 
   /* The update check runs by itself when this page opens, so the result shows. */
   useEffect(() => {
@@ -381,6 +423,53 @@ export default function SettingsPage() {
         />
       </Card>
 
+      <Card className="space-y-3">
+        <div className="flex items-center gap-3">
+          <History size={18} className="text-gold-deep" />
+          <p className="text-sm font-bold">نسخة الأمان على الهاتف</p>
+          <span className="ms-auto text-[0.62rem] font-bold text-muted">{snapshots.length}</span>
+        </div>
+        <p className="text-[0.7rem] text-muted leading-relaxed">
+          قبل «تصفير العمليات» و«حذف كل البيانات» يحفظ التطبيق نسخة على هذا الهاتف تلقائياً.
+          ترجع بها البيانات إن ضغطت بالخطأ.
+        </p>
+        <Button
+          variant="soft"
+          className="w-full"
+          onClick={() => {
+            if (keepCopy('نسخة يدوية')) toast('حفظنا نسخة على الهاتف');
+          }}
+        >
+          <History size={16} /> احفظ نسخة الآن
+        </Button>
+        {snapshots.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-sand bg-white/50 p-3 text-center text-[0.7rem] text-muted">
+            لا نسخة محفوظة بعد
+          </p>
+        ) : (
+          snapshots.map((snapshot) => (
+            <div
+              key={snapshot.id}
+              className="flex items-center gap-2 rounded-xl border border-sand bg-white/70 px-3 py-2"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[0.72rem] font-semibold">{snapshot.reason}</p>
+                <p className="text-[0.64rem] text-muted">
+                  {when(snapshot.at)} · {snapshot.counts.sales} فاتورة · {snapshot.counts.products} صنف
+                </p>
+              </div>
+              <Button
+                variant="soft"
+                className="shrink-0 !px-2 !py-1.5 text-[0.68rem]"
+                onClick={() => void restoreCopy(snapshot)}
+              >
+                استعادة
+              </Button>
+            </div>
+          ))
+        )}
+      </Card>
+
       <Card className="space-y-3 border-bad/30">
         <div className="flex items-center gap-3">
           <Trash2 size={18} className="text-bad" />
@@ -388,7 +477,8 @@ export default function SettingsPage() {
         </div>
         <p className="text-[0.7rem] text-muted leading-relaxed">
           «تصفير العمليات» يحذف كل الفواتير والمشتريات والمرتجعات والدفعات. تبقى الأصناف
-          والعميلات والموردون والمسوقات، ويبقى المخزون بكمياته الحالية.
+          والعميلات والموردون والمسوقات، ويبقى المخزون بكمياته الحالية. تُحفظ نسخة على
+          الهاتف قبل التصفير.
         </p>
         <Button
           variant="soft"
@@ -401,15 +491,17 @@ export default function SettingsPage() {
               okLabel: 'نعم، صفّر',
             });
             if (!ok) return;
+            if (!keepCopy('قبل تصفير العمليات')) return;
             resetOperations();
-            toast('صفّرنا كل العمليات');
+            toast('صفّرنا كل العمليات. النسخة محفوظة على الهاتف');
           }}
         >
           <RefreshCw size={16} /> تصفير العمليات
         </Button>
         <p className="text-[0.7rem] text-muted leading-relaxed">
           «حذف كل البيانات» يفرّغ المتجر تماماً: الأصناف والتصنيفات والعميلات والموردون
-          والمسوقات وكل الحركات. يبقى حسابك والإعدادات فقط.
+          والمسوقات وكل الحركات. يبقى حسابك والإعدادات فقط. تُحفظ نسخة على الهاتف قبل
+          الحذف.
         </p>
         <Button
           variant="danger"
@@ -422,8 +514,9 @@ export default function SettingsPage() {
               okLabel: 'نعم، احذف الكل',
             });
             if (!ok) return;
+            if (!keepCopy('قبل حذف كل البيانات')) return;
             resetAll();
-            toast('حذفنا كل بيانات المتجر');
+            toast('حذفنا كل بيانات المتجر. النسخة محفوظة على الهاتف');
           }}
         >
           <Trash2 size={16} /> حذف كل البيانات

@@ -32,6 +32,83 @@ export function parseBackup(text: string): Database {
   return normalizeDatabase(db);
 }
 
+/*
+ * Safety copies. They live on the phone next to the shop data, so a wrong tap
+ * on «تصفير» can be undone without a file.
+ */
+const SNAPSHOT_KEY = 'dar-alanaqa:snapshots:v1';
+const KEEP = 2;
+
+export interface SnapshotMeta {
+  id: string;
+  /** ISO date of the copy. */
+  at: string;
+  reason: string;
+  counts: { products: number; customers: number; sales: number; payments: number };
+}
+
+interface Snapshot extends SnapshotMeta {
+  data: Database;
+}
+
+function readAll(): Snapshot[] {
+  try {
+    const raw = localStorage.getItem(SNAPSHOT_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as Snapshot[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+const metaOf = (snapshot: Snapshot): SnapshotMeta => ({
+  id: snapshot.id,
+  at: snapshot.at,
+  reason: snapshot.reason,
+  counts: snapshot.counts,
+});
+
+/**
+ * Saves the shop as it is now. It throws a readable message when the phone has
+ * no room, so the caller can stop the step that cannot be undone.
+ */
+export function saveSnapshot(db: Database, reason: string): SnapshotMeta {
+  const snapshot: Snapshot = {
+    id: `snap-${Date.now()}`,
+    at: new Date().toISOString(),
+    reason,
+    counts: {
+      products: db.products.length,
+      customers: db.customers.length,
+      sales: db.sales.length,
+      payments: db.payments.length,
+    },
+    data: db,
+  };
+
+  const tries = [[snapshot, ...readAll()].slice(0, KEEP), [snapshot]];
+  for (const list of tries) {
+    try {
+      localStorage.setItem(SNAPSHOT_KEY, JSON.stringify(list));
+      return metaOf(snapshot);
+    } catch {
+      /* full storage: try again with one copy only */
+    }
+  }
+  throw new Error('تعذر حفظ نسخة الأمان على الهاتف. حرّر مساحة ثم أعد المحاولة.');
+}
+
+/** Newest first, without the data. */
+export function listSnapshots(): SnapshotMeta[] {
+  return readAll().map(metaOf);
+}
+
+export function readSnapshot(id: string): Database | null {
+  const found = readAll().find((snapshot) => snapshot.id === id);
+  return found ? normalizeDatabase(found.data) : null;
+}
+
 /** Save the whole database as a JSON file on the device. */
 export function downloadBackup(db: Database): void {
   const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
