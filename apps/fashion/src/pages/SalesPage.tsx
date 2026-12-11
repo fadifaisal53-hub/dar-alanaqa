@@ -464,8 +464,8 @@ export default function SalesPage() {
                     />
                   </Field>
                 </div>
-                <p className="text-[0.65rem] text-muted">
-                  سعر القطعة {money(line.price, currency)} × {line.qty} ={' '}
+                <p className="text-[0.75rem] text-muted">
+                  سعر القطعة {money(line.price, currency)} · الكمية {line.qty} · الإجمالي{' '}
                   <b className="text-ink">{money(line.qty * line.price, currency)}</b>
                   {product ? ` · بالمخزون ${product.stock}` : ''}
                 </p>

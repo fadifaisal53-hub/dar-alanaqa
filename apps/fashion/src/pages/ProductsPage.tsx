@@ -111,14 +111,9 @@ export default function ProductsPage() {
         title="المخزون"
         subtitle={`${db.products.length} صنف · ${lowStockProducts(db).length} قاربت على النفاد`}
         action={
-          <div className="flex gap-2">
-            <Button variant="soft" onClick={() => setManaging(true)}>
-              <Tags size={16} /> التصنيفات
-            </Button>
-            <Button variant="gold" onClick={() => setEditing(blank(categoryId || undefined))}>
-              <Plus size={16} /> إضافة
-            </Button>
-          </div>
+          <Button variant="gold" onClick={() => setEditing(blank(categoryId || undefined))}>
+            <Plus size={16} /> إضافة
+          </Button>
         }
       />
 
@@ -137,6 +132,13 @@ export default function ProductsPage() {
           className={cx('btn', onlyLow ? 'btn-primary' : 'btn-ghost bg-white')}
         >
           النفاد
+        </button>
+        <button
+          onClick={() => setManaging(true)}
+          className="btn btn-ghost bg-white gap-1 whitespace-nowrap"
+          aria-label="التصنيفات"
+        >
+          <Tags size={16} /> التصنيفات
         </button>
       </div>
 
@@ -172,7 +174,13 @@ export default function ProductsPage() {
       ) : null}
 
       {products.length === 0 ? (
-        <Empty text="لا توجد قطع مطابقة" />
+        <Empty
+          text={
+            db.products.length === 0
+              ? 'المخزون فارغ. أضف أول صنف بزر «إضافة» أعلى الصفحة.'
+              : 'لا قطع تطابق البحث أو التصنيف. اضغط «الكل» أو امسح البحث.'
+          }
+        />
       ) : (
         <div className="grid gap-2.5 sm:grid-cols-2">
           {products.map((product) => {
@@ -183,7 +191,9 @@ export default function ProductsPage() {
                   <ProductAvatar product={product} size={62} />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between gap-2">
-                      <p className="font-bold text-sm leading-snug">{product.name}</p>
+                      <p className="min-w-0 break-words text-base font-bold leading-snug">
+                        {product.name}
+                      </p>
                       <div className="flex shrink-0 items-center gap-1.5">
                         <button
                           onClick={() => setEditing(product)}
@@ -213,19 +223,21 @@ export default function ProductsPage() {
                         </button>
                       </div>
                     </div>
-                    <p className="text-[0.7rem] text-muted mt-0.5">
-                      {categoryName(product.categoryId) ? `${categoryName(product.categoryId)} · ` : ''}
-                      {product.size} · {product.color}
+                    <p className="mt-0.5 break-words text-[0.8rem] text-muted">
+                      {[categoryName(product.categoryId), product.size, product.color]
+                        .filter(Boolean)
+                        .join(' · ') || 'بلا تصنيف أو مقاس'}
                     </p>
                     <div className="mt-1.5 flex items-center justify-between gap-2">
-                      <span className="font-bold text-gold-deep text-sm">
+                      <span className="text-base font-bold text-gold-deep">
                         {money(product.price, currency)}
+                        <span className="text-[0.7rem] font-normal text-muted"> للقطعة</span>
                       </span>
                       <span className={cx('chip', low ? 'chip-bad' : 'chip-ok')}>
                         {product.stock} بالمخزون
                       </span>
                     </div>
-                    <p className="text-[0.65rem] text-muted mt-1">
+                    <p className="mt-1 text-[0.78rem] text-muted">
                       الشراء {money(product.cost, currency)} · العمولة{' '}
                       {money(product.commission, currency)}
                     </p>
@@ -354,8 +366,12 @@ export default function ProductsPage() {
         ) : null}
       </Modal>
 
-      <Modal open={managing} onClose={() => setManaging(false)} title="التصنيفات">
-        <p className="text-[0.72rem] text-muted leading-relaxed">
+      <Modal
+        open={managing}
+        onClose={() => setManaging(false)}
+        title={`التصنيفات (${db.categories.length})`}
+      >
+        <p className="text-[0.8rem] leading-relaxed text-muted">
           التصنيف يجمع القطع المتشابهة، مثل فساتين أو بناطيل. حذف التصنيف لا يحذف القطع، لكن
           القطعة تبقى بلا تصنيف.
         </p>
@@ -371,9 +387,11 @@ export default function ProductsPage() {
                   key={category.id}
                   className="flex items-center justify-between gap-2 rounded-xl border border-sand bg-white/70 px-3 py-2"
                 >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold">{category.name}</p>
-                    <p className="text-[0.65rem] text-muted">{count} قطعة</p>
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words text-[0.95rem] font-semibold">{category.name}</p>
+                    <p className="text-[0.75rem] text-muted">
+                      {count === 0 ? 'لا قطع في هذا التصنيف بعد' : `${count} قطعة`}
+                    </p>
                   </div>
                   <button
                     onClick={async () => {
@@ -398,7 +416,7 @@ export default function ProductsPage() {
         )}
 
         <div className="space-y-2 rounded-2xl border border-dashed border-gold/60 bg-cream-2/50 p-3">
-          <p className="text-xs font-bold text-gold-deep">تصنيف جديد</p>
+          <p className="text-sm font-bold text-gold-deep">تصنيف جديد</p>
           <Input
             placeholder="فساتين، بناطيل، أطقم…"
             value={newCategory}

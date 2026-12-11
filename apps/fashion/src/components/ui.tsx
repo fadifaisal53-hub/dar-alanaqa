@@ -231,11 +231,11 @@ export function SectionTitle({
   action?: ReactNode;
 }) {
   return (
-    <div className="mb-3 flex items-end justify-between gap-2">
-      <div className="min-w-0">
+    <div className="mb-3 flex flex-wrap items-end justify-between gap-x-2 gap-y-2">
+      <div className="min-w-0 flex-1">
         <h2 className="font-display text-2xl leading-tight">{title}</h2>
         {subtitle ? (
-          <p className="text-xs text-muted mt-0.5 leading-relaxed">{subtitle}</p>
+          <p className="mt-0.5 text-[0.8rem] leading-relaxed text-muted">{subtitle}</p>
         ) : null}
       </div>
       {action ? <div className="shrink-0">{action}</div> : null}

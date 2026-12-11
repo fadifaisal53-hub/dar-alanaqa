@@ -194,7 +194,7 @@ export default function PurchasesPage() {
       </Card>
 
       {purchases.length === 0 ? (
-        <Empty text="لا فواتير شراء بعد" />
+        <Empty text="لا فواتير شراء بعد. اضغط «شراء» أعلى الصفحة لتسجيل أول فاتورة." />
       ) : (
         <div className="space-y-2.5">
           {purchases.map((purchase) => {
@@ -204,45 +204,55 @@ export default function PurchasesPage() {
               <Card key={purchase.id} className="p-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="font-bold text-sm truncate">{supplier?.name ?? 'مورد'}</p>
-                    <p className="text-[0.68rem] text-muted">
+                    <p className="break-words text-base font-bold">{supplier?.name ?? 'مورد محذوف'}</p>
+                    <p className="text-[0.78rem] text-muted">
                       فاتورة {purchase.ref} · {formatDate(purchase.date)} · {purchase.items.length} قطعة
                     </p>
                   </div>
-                  <div className="text-left shrink-0">
-                    <p className="font-bold">{money(purchaseTotal(purchase), currency)}</p>
-                    <p className="text-[0.68rem] text-bad">
-                      متبقي {money(Math.max(0, rest), currency)}
+                  <div className="shrink-0 text-left">
+                    <p className="text-base font-bold">
+                      {money(purchaseTotal(purchase), currency)}
                     </p>
+                    {rest > 0 ? (
+                      <p className="text-[0.78rem] text-bad">متبقي {money(rest, currency)}</p>
+                    ) : (
+                      <p className="text-[0.78rem] text-ok">مدفوعة</p>
+                    )}
                   </div>
                 </div>
 
-                <div className="mt-2 space-y-1 border-t border-sand/70 pt-2">
+                <div className="mt-2 space-y-1.5 border-t border-sand/70 pt-2">
                   {purchase.items.map((item) => {
                     const product = db.products.find((p) => p.id === item.productId);
                     return (
-                      <div
-                        key={item.productId}
-                        className="flex items-baseline justify-between gap-2 text-[0.72rem]"
-                      >
-                        <span className="min-w-0 truncate">
-                          {product?.name ?? 'قطعة'}
-                          <span className="text-muted">
-                            {' '}
-                            · {product?.size || '—'} / {product?.color || '—'}
+                      <div key={item.productId}>
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="min-w-0 break-words text-[0.85rem]">
+                            {product?.name ?? 'قطعة محذوفة'}
                           </span>
-                        </span>
-                        <span className="shrink-0 tabular-nums text-muted">
-                          {item.qty} × {money(item.cost, currency)} ={' '}
-                          <b className="text-ink">{money(item.qty * item.cost, currency)}</b>
-                        </span>
+                          <b className="shrink-0 text-[0.85rem]">
+                            {money(item.qty * item.cost, currency)}
+                          </b>
+                        </div>
+                        <p className="text-[0.75rem] text-muted">
+                          الكمية {item.qty} · سعر القطعة {money(item.cost, currency)}
+                          {[product?.size, product?.color].filter(Boolean).length
+                            ? ` · ${[product?.size, product?.color].filter(Boolean).join(' / ')}`
+                            : ''}
+                        </p>
                       </div>
                     );
                   })}
                 </div>
-                <p className="mt-1.5 text-[0.66rem] text-muted">
-                  المدفوع {money(purchase.paid, currency)} · المتبقي{' '}
-                  {money(Math.max(0, rest), currency)}
+                <p className="mt-1.5 text-[0.78rem] text-muted">
+                  المدفوع: {money(purchase.paid, currency)} ·{' '}
+                  {rest > 0 ? (
+                    <span>
+                      المتبقي: <b className="text-bad">{money(rest, currency)}</b>
+                    </span>
+                  ) : (
+                    <b className="text-ok">مدفوعة بالكامل</b>
+                  )}
                 </p>
 
                 <div className="mt-2 flex gap-1.5">
@@ -390,7 +400,7 @@ export default function PurchasesPage() {
                   items={products.map((product) => ({
                     id: product.id,
                     name: product.name,
-                    meta: `${product.size} / ${product.color}`,
+                    meta: `${[product.size, product.color].filter(Boolean).join(' / ') || 'بلا مقاس'} · شراء ${money(product.cost, currency)} · بالمخزون ${product.stock}`,
                   }))}
                     footerAction={{ label: 'صنف جديد', onClick: () => setAddingItem(true) }}
                   />
@@ -439,6 +449,10 @@ export default function PurchasesPage() {
                   />
                 </Field>
               </div>
+              <p className="text-[0.78rem] text-muted">
+                الكمية {line.qty} · سعر القطعة {money(line.cost, currency)} · الإجمالي{' '}
+                <b className="text-ink">{money(line.qty * line.cost, currency)}</b>
+              </p>
             </div>
           ))}
         </div>
@@ -468,7 +482,7 @@ function PurchaseBody({ purchase, onPrint }: { purchase: Purchase; onPrint: () =
           <span className="text-xs text-gold-soft">{purchase.ref}</span>
           <span className="text-xs text-cream/70">{formatDate(purchase.date)}</span>
         </div>
-        <p className="mt-1 truncate font-display text-2xl">{supplier?.name ?? 'مورد'}</p>
+        <p className="mt-1 break-words font-display text-2xl">{supplier?.name ?? 'مورد'}</p>
         <div className="mt-3 flex items-end justify-between gap-2">
           <span className="text-xs text-cream/70">الإجمالي</span>
           <span className="font-display text-3xl text-gold">
@@ -484,18 +498,20 @@ function PurchaseBody({ purchase, onPrint }: { purchase: Purchase; onPrint: () =
             <div key={item.productId} className="rounded-xl border border-sand/70 bg-white/60 p-2.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold">{product?.name ?? 'قطعة'}</p>
-                  <p className="text-[0.64rem] text-muted">
-                    {product?.size} · {product?.color}
+                  <p className="break-words text-base font-semibold">
+                    {product?.name ?? 'قطعة محذوفة'}
+                  </p>
+                  <p className="text-[0.78rem] text-muted">
+                    {[product?.size, product?.color].filter(Boolean).join(' · ') || 'بلا مقاس أو لون'}
                   </p>
                 </div>
-                <p className="shrink-0 text-sm font-bold">
+                <p className="shrink-0 text-base font-bold">
                   {money(item.qty * item.cost, currency)}
                 </p>
               </div>
-              <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[0.66rem] text-muted">
+              <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[0.8rem] text-muted">
                 <span>الكمية: {item.qty}</span>
-                <span>السعر: {money(item.cost, currency)}</span>
+                <span>سعر القطعة: {money(item.cost, currency)}</span>
                 <span>الإجمالي: {money(item.qty * item.cost, currency)}</span>
               </div>
             </div>
