@@ -20,8 +20,8 @@ import {
   Card,
   Empty,
   Field,
-  Input,
   Modal,
+  NumberInput,
   SectionTitle,
   Select,
   Stat,
@@ -403,12 +403,7 @@ export default function DebtsPage() {
                   : 'عمولة مندوبة'}
             </p>
             <Field label={`المبلغ (${currency})`}>
-              <Input
-                type="number"
-                inputMode="decimal"
-                value={payAmount || ''}
-                onChange={(event) => setPayAmount(Number(event.target.value))}
-              />
+              <NumberInput value={payAmount} onValueChange={setPayAmount} />
             </Field>
             <Field label="طريقة الدفع">
               <Select

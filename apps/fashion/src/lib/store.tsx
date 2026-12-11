@@ -545,7 +545,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             ...prev,
             products: exists
               ? prev.products.map((p) => (p.id === product.id ? product : p))
-              : [{ ...product, id: product.id || uid() }, ...prev.products],
+              /* A new piece goes at the end of the list, not on top. */
+              : [...prev.products, { ...product, id: product.id || uid() }],
           };
         }),
 
@@ -754,7 +755,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setDb((prev) => ({
           ...prev,
           sales: [sale, ...prev.sales],
-          products: [...soldStock(newProducts), ...soldStock(prev.products)],
+          products: [...soldStock(prev.products), ...soldStock(newProducts)],
         }));
         return sale;
       },
@@ -795,7 +796,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setDb((prev) => ({
           ...prev,
           purchases: [purchase, ...prev.purchases],
-          products: [...boughtStock(newProducts), ...boughtStock(prev.products)],
+          products: [...boughtStock(prev.products), ...boughtStock(newProducts)],
         }));
         return purchase;
       },

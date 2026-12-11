@@ -28,6 +28,7 @@ import {
   Card,
   Field,
   Input,
+  NumberInput,
   SectionTitle,
   useConfirm,
   useToast,
@@ -107,11 +108,7 @@ export default function SettingsPage() {
           </Field>
         </div>
         <Field label="حد التنبيه للمخزون">
-          <Input
-            type="number"
-            value={lowStock}
-            onChange={(event) => setLowStock(Number(event.target.value))}
-          />
+          <NumberInput value={lowStock} onValueChange={setLowStock} />
         </Field>
         <Button
           variant="gold"

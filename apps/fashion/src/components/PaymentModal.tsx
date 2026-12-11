@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '@/lib/store';
 import { money } from '@/lib/format';
-import { Button, Field, Input, Modal, Select, useToast } from './ui';
+import { Button, Field, Input, Modal, NumberInput, Select, useToast } from './ui';
 
 export function PaymentModal({
   open,
@@ -63,13 +63,7 @@ export function PaymentModal({
         {name} — المتبقي {money(suggested, db.settings.currency)}
       </p>
       <Field label={`المبلغ (${db.settings.currency})`}>
-        <Input
-          type="number"
-          inputMode="decimal"
-          value={amount || ''}
-          onChange={(event) => setAmount(Number(event.target.value))}
-          autoFocus
-        />
+        <NumberInput value={amount} onValueChange={setAmount} autoFocus />
       </Field>
       <div className="flex gap-2">
         <Button variant="soft" className="flex-1 !px-2 text-xs" onClick={() => setAmount(Math.max(0, Math.round(suggested)))}>

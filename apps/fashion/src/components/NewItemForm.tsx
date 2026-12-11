@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import type { Category } from '@/lib/types';
-import { Button, Field, Input, Select, cx, useToast } from './ui';
+import { Button, Field, Input, NumberInput, Select, cx, useToast } from './ui';
 
 /** Common sizes. Tapped from a scrolling row, not typed. */
 const SIZE_OPTIONS = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'مقاس واحد', '36', '38', '40', '42', '44', '46'];
@@ -136,7 +136,7 @@ export function NewItemForm({
             <Plus size={13} /> إضافة مقاس
           </button>
         </div>
-        <div className="flex gap-1.5 overflow-x-auto pb-1.5">
+        <div className="flex flex-wrap gap-1.5">
           {SIZE_OPTIONS.map((size) => (
             <button
               key={size}
@@ -165,12 +165,11 @@ export function NewItemForm({
               />
             </Field>
             <Field label={qtyLabel} className="flex-1">
-              <Input
+              <NumberInput
                 className="!py-2"
-                type="number"
                 min={1}
-                value={row.qty || ''}
-                onChange={(event) => setRow(index, { qty: Number(event.target.value) })}
+                value={row.qty}
+                onValueChange={(qty) => setRow(index, { qty })}
               />
             </Field>
             {sizes.length > 1 ? (
@@ -189,32 +188,29 @@ export function NewItemForm({
 
       <div className="grid grid-cols-2 gap-2">
         <Field label={`${priceLabel} (${currency})`}>
-          <Input
+          <NumberInput
             className="!py-2"
-            type="number"
             min={0}
-            value={price || ''}
-            onChange={(event) => setPrice(Number(event.target.value))}
+            value={price}
+            onValueChange={setPrice}
           />
         </Field>
         {mode === 'sale' ? (
           <Field label={`سعر التكلفة (${currency})`} hint="للربح">
-            <Input
+            <NumberInput
               className="!py-2"
-              type="number"
               min={0}
-              value={cost || ''}
-              onChange={(event) => setCost(Number(event.target.value))}
+              value={cost}
+              onValueChange={setCost}
             />
           </Field>
         ) : (
           <Field label={`سعر البيع (${currency})`} hint="فارغ = سعر الشراء">
-            <Input
+            <NumberInput
               className="!py-2"
-              type="number"
               min={0}
-              value={sellPrice || ''}
-              onChange={(event) => setSellPrice(Number(event.target.value))}
+              value={sellPrice}
+              onValueChange={setSellPrice}
             />
           </Field>
         )}
@@ -222,7 +218,10 @@ export function NewItemForm({
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="min-w-0 text-xs text-muted">
-          {qtyTotal} قطعة · الإجمالي: <b className="text-ink">{total.toFixed(2)} {currency}</b>
+          {qtyTotal} قطعة · سعر القطعة {price || 0} · الإجمالي:{' '}
+          <b className="text-ink">
+            {total.toFixed(2)} {currency}
+          </b>
         </span>
         <div className="ms-auto flex gap-1.5">
           <Button variant="ghost" className="!py-2 text-xs" onClick={onCancel}>

@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
@@ -56,6 +57,60 @@ export function Field({
 
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
   return <input className={cx('input', className)} {...props} />;
+}
+
+/**
+ * A number field that keeps the text the user types. A plain number input
+ * dropped the dot, so amounts such as 12.50 could not be written.
+ */
+export function NumberInput({
+  value,
+  onValueChange,
+  className,
+  ...props
+}: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'> & {
+  value: number;
+  onValueChange: (value: number) => void;
+}) {
+  const [text, setText] = useState(() => (value ? String(value) : ''));
+  const last = useRef(value);
+
+  /* A quick button outside (كامل المبلغ) must show its number here. */
+  useEffect(() => {
+    if (value !== last.current) {
+      last.current = value;
+      setText(value ? String(value) : '');
+    }
+  }, [value]);
+
+  /* Latin digits, one dot, nothing else. Arabic digits are accepted too. */
+  const clean = (raw: string) => {
+    const latin = raw
+      .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+      .replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+      .replace(/[،٫,]/g, '.')
+      .replace(/[^\d.]/g, '');
+    const [head, ...rest] = latin.split('.');
+    return rest.length > 0 ? `${head}.${rest.join('')}` : head;
+  };
+
+  return (
+    <input
+      className={cx('input', className)}
+      type="text"
+      inputMode="decimal"
+      dir="ltr"
+      {...props}
+      value={text}
+      onChange={(event) => {
+        const next = clean(event.target.value);
+        setText(next);
+        const parsed = next === '' || next === '.' ? 0 : Number(next);
+        last.current = parsed;
+        onValueChange(Number.isFinite(parsed) ? parsed : 0);
+      }}
+    />
+  );
 }
 
 export function Select({

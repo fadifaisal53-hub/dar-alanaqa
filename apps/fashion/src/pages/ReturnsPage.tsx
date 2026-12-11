@@ -13,6 +13,7 @@ import {
   Field,
   Input,
   Modal,
+  NumberInput,
   SectionTitle,
   Select,
   useConfirm,
@@ -258,20 +259,13 @@ export default function ReturnsPage() {
                         مباع {item.qty} · متاح للإرجاع {Math.max(0, max)}
                       </p>
                     </div>
-                    <Input
+                    <NumberInput
                       className="!w-24 !py-2 text-center"
-                      type="number"
                       min={0}
                       max={Math.max(0, max)}
                       value={qtys[item.productId] ?? 0}
-                      onChange={(event) =>
-                        setQtys((prev) => ({
-                          ...prev,
-                          [item.productId]: Math.min(
-                            Math.max(0, Number(event.target.value)),
-                            Math.max(0, max),
-                          ),
-                        }))
+                      onValueChange={(qty) =>
+                        setQtys((prev) => ({ ...prev, [item.productId]: Math.max(0, qty) }))
                       }
                     />
                   </div>

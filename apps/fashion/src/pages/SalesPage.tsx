@@ -16,6 +16,7 @@ import {
   Field,
   Input,
   Modal,
+  NumberInput,
   SectionTitle,
   Select,
   cx,
@@ -38,23 +39,13 @@ export default function SalesPage() {
   const [open, setOpen] = useState(params.get('new') === '1');
   const [editing, setEditing] = useState<Sale | null>(null);
   const [invoice, setInvoice] = useState<Sale | null>(null);
-  const [customerId, setCustomerId] = useState(() =>
-    params.get('new') === '1' ? (db.customers[0]?.id ?? '') : '',
-  );
+  const [customerId, setCustomerId] = useState('');
   const [marketerId, setMarketerId] = useState(
     session?.role === 'merchant' ? '' : (session?.marketerId ?? ''),
   );
+  /* No piece is picked for the user: the shop owner chooses it. */
   const [lines, setLines] = useState<Line[]>(() =>
-    params.get('new') === '1' && db.products[0]
-      ? [
-          {
-            productId: db.products[0].id,
-            qty: 1,
-            price: db.products[0].price,
-            commission: db.products[0].commission,
-          },
-        ]
-      : [],
+    params.get('new') === '1' ? [{ productId: '', qty: 1, price: 0, commission: 0 }] : [],
   );
   const [discount, setDiscount] = useState(0);
   const [paid, setPaid] = useState(0);
@@ -75,13 +66,9 @@ export default function SalesPage() {
 
   const openNew = () => {
     setEditing(null);
-    setCustomerId(db.customers[0]?.id ?? '');
-    setMarketerId(session?.role === 'merchant' ? (db.marketers[0]?.id ?? '') : (session?.marketerId ?? ''));
-    setLines(
-      db.products[0]
-        ? [{ productId: db.products[0].id, qty: 1, price: db.products[0].price, commission: db.products[0].commission }]
-        : [],
-    );
+    setCustomerId('');
+    setMarketerId(session?.role === 'merchant' ? '' : (session?.marketerId ?? ''));
+    setLines([{ productId: '', qty: 1, price: 0, commission: 0 }]);
     setDiscount(0);
     setPaid(0);
     setNote('');
@@ -396,12 +383,8 @@ export default function SalesPage() {
             <div className="flex items-center gap-3">
               <button
                 onClick={() => {
-                  const first = db.products[0];
-                  if (first)
-                    setLines((prev) => [
-                      ...prev,
-                      { productId: first.id, qty: 1, price: first.price, commission: first.commission },
-                    ]);
+                  setLines((prev) => [...prev, { productId: '', qty: 1, price: 0, commission: 0 }]);
+                  toast('أضفنا سطر قطعة جديد. اختر القطعة ثم اكتب الكمية.');
                 }}
                 className="text-xs font-bold text-gold-deep flex items-center gap-1"
               >
@@ -438,6 +421,7 @@ export default function SalesPage() {
                       label="القطعة"
                       value={line.productId}
                       onChange={(id) => pickProduct(index, id)}
+                      placeholder="اختر القطعة"
                       searchPlaceholder="ابحث بالاسم أو المقاس"
                       items={products.map((item) => ({
                         id: item.id,
@@ -457,34 +441,33 @@ export default function SalesPage() {
                 </div>
                 <div className="grid grid-cols-3 gap-2">
                   <Field label="الكمية">
-                    <Input
+                    <NumberInput
                       className="!py-2"
-                      type="number"
                       min={1}
                       max={product?.stock ?? 1}
                       value={line.qty}
-                      onChange={(event) => setLine(index, { qty: Number(event.target.value) })}
+                      onValueChange={(qty) => setLine(index, { qty })}
                     />
                   </Field>
-                  <Field label="السعر">
-                    <Input
+                  <Field label="سعر القطعة">
+                    <NumberInput
                       className="!py-2"
-                      type="number"
                       value={line.price}
-                      onChange={(event) => setLine(index, { price: Number(event.target.value) })}
+                      onValueChange={(price) => setLine(index, { price })}
                     />
                   </Field>
                   <Field label="العمولة">
-                    <Input
+                    <NumberInput
                       className="!py-2"
-                      type="number"
                       value={line.commission}
-                      onChange={(event) => setLine(index, { commission: Number(event.target.value) })}
+                      onValueChange={(commission) => setLine(index, { commission })}
                     />
                   </Field>
                 </div>
-                <p className="text-[0.65rem] text-muted text-left">
-                  {money(line.qty * line.price, currency)}
+                <p className="text-[0.65rem] text-muted">
+                  سعر القطعة {money(line.price, currency)} × {line.qty} ={' '}
+                  <b className="text-ink">{money(line.qty * line.price, currency)}</b>
+                  {product ? ` · بالمخزون ${product.stock}` : ''}
                 </p>
               </div>
             );
@@ -493,19 +476,10 @@ export default function SalesPage() {
 
         <div className="grid grid-cols-2 gap-3">
           <Field label={`الخصم (${currency})`}>
-            <Input
-              type="number"
-              value={discount || ''}
-              onChange={(event) => setDiscount(Number(event.target.value))}
-            />
+            <NumberInput value={discount} onValueChange={setDiscount} />
           </Field>
           <Field label="المدفوع الآن" hint="اتركه صفراً للبيع الآجل">
-            <Input
-              type="number"
-              value={paid || ''}
-              placeholder="0"
-              onChange={(event) => setPaid(Number(event.target.value))}
-            />
+            <NumberInput value={paid} onValueChange={setPaid} placeholder="0" />
           </Field>
         </div>
         <button onClick={() => setPaid(total)} className="text-xs font-bold text-gold-deep">
@@ -571,7 +545,7 @@ function InvoiceBody({
               </div>
               <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[0.66rem] text-muted">
                 <span>الكمية: {item.qty}</span>
-                <span>السعر: {money(item.price, currency)}</span>
+                <span>سعر القطعة: {money(item.price, currency)}</span>
                 <span>الإجمالي: {money(item.qty * item.price, currency)}</span>
               </div>
             </div>

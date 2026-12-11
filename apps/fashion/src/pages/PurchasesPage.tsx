@@ -15,6 +15,7 @@ import {
   Field,
   Input,
   Modal,
+  NumberInput,
   SectionTitle,
   useConfirm,
   useToast,
@@ -31,22 +32,14 @@ export default function PurchasesPage() {
   const [pending, setPending] = useState<Product[]>([]);
   const [params, setParams] = useSearchParams();
   const [open, setOpen] = useState(params.get('new') === '1');
-  const [supplierId, setSupplierId] = useState(db.suppliers[0]?.id ?? '');
+  const [supplierId, setSupplierId] = useState('');
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [paid, setPaid] = useState(0);
   const [invoice, setInvoice] = useState<Purchase | null>(null);
   const [editing, setEditing] = useState<Purchase | null>(null);
+  /* No piece is picked for the user: the shop owner chooses it. */
   const [lines, setLines] = useState<Line[]>(() =>
-    params.get('new') === '1' && db.products[0]
-      ? [
-          {
-            productId: db.products[0].id,
-            qty: 1,
-            cost: db.products[0].cost,
-            sell: db.products[0].price,
-          },
-        ]
-      : [],
+    params.get('new') === '1' ? [{ productId: '', qty: 1, cost: 0, sell: 0 }] : [],
   );
   const currency = db.settings.currency;
   const products = [...db.products, ...pending];
@@ -59,19 +52,8 @@ export default function PurchasesPage() {
 
   const startNew = () => {
     setEditing(null);
-    setSupplierId(db.suppliers[0]?.id ?? '');
-    setLines(
-      db.products[0]
-        ? [
-            {
-              productId: db.products[0].id,
-              qty: 1,
-              cost: db.products[0].cost,
-              sell: db.products[0].price,
-            },
-          ]
-        : [],
-    );
+    setSupplierId('');
+    setLines([{ productId: '', qty: 1, cost: 0, sell: 0 }]);
     setPaid(0);
     setDate(new Date().toISOString().slice(0, 10));
     setOpen(true);
@@ -356,12 +338,8 @@ export default function PurchasesPage() {
           <div className="flex items-center gap-3">
             <button
               onClick={() => {
-                const first = db.products[0];
-                if (first)
-                  setLines((prev) => [
-                    ...prev,
-                    { productId: first.id, qty: 1, cost: first.cost, sell: first.price },
-                  ]);
+                setLines((prev) => [...prev, { productId: '', qty: 1, cost: 0, sell: 0 }]);
+                toast('أضفنا سطر قطعة جديد. اختر القطعة ثم اكتب الكمية.');
               }}
               className="text-xs font-bold text-gold-deep flex items-center gap-1"
             >
@@ -392,6 +370,7 @@ export default function PurchasesPage() {
                 <div className="min-w-0 flex-1">
                   <Picker
                     label="القطعة"
+                  placeholder="اختر القطعة"
                   value={line.productId}
                   onChange={(id) =>
                     setLines((prev) =>
@@ -426,44 +405,35 @@ export default function PurchasesPage() {
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <Field label="الكمية المستلمة">
-                  <Input
+                  <NumberInput
                     className="!py-2"
-                    type="number"
                     min={1}
                     value={line.qty}
-                    onChange={(event) =>
+                    onValueChange={(qty) =>
                       setLines((prev) =>
-                        prev.map((item, i) =>
-                          i === index ? { ...item, qty: Number(event.target.value) } : item,
-                        ),
+                        prev.map((item, i) => (i === index ? { ...item, qty } : item)),
                       )
                     }
                   />
                 </Field>
-                <Field label="سعر الشراء">
-                  <Input
+                <Field label="سعر الشراء للقطعة">
+                  <NumberInput
                     className="!py-2"
-                    type="number"
                     value={line.cost}
-                    onChange={(event) =>
+                    onValueChange={(cost) =>
                       setLines((prev) =>
-                        prev.map((item, i) =>
-                          i === index ? { ...item, cost: Number(event.target.value) } : item,
-                        ),
+                        prev.map((item, i) => (i === index ? { ...item, cost } : item)),
                       )
                     }
                   />
                 </Field>
-                <Field label="سعر البيع">
-                  <Input
+                <Field label="سعر البيع للقطعة">
+                  <NumberInput
                     className="!py-2"
-                    type="number"
-                    value={line.sell || ''}
-                    onChange={(event) =>
+                    value={line.sell}
+                    onValueChange={(sell) =>
                       setLines((prev) =>
-                        prev.map((item, i) =>
-                          i === index ? { ...item, sell: Number(event.target.value) } : item,
-                        ),
+                        prev.map((item, i) => (i === index ? { ...item, sell } : item)),
                       )
                     }
                   />
@@ -474,7 +444,7 @@ export default function PurchasesPage() {
         </div>
 
         <Field label="المدفوع للمورد الآن" hint="الباقي يُسجَّل ديناً عليك">
-          <Input type="number" value={paid || ''} onChange={(event) => setPaid(Number(event.target.value))} />
+          <NumberInput value={paid} onValueChange={setPaid} placeholder="0" />
         </Field>
       </Modal>
 

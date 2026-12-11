@@ -90,7 +90,7 @@ export function Picker({
           />
         </div>
 
-        <div className="max-h-[52vh] space-y-1.5 overflow-y-auto pe-1">
+        <div className="space-y-1.5">
           {shown.map((item) => (
             <button
               key={item.id}

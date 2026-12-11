@@ -11,6 +11,7 @@ import {
   Field,
   Input,
   Modal,
+  NumberInput,
   SectionTitle,
   Select,
   cx,
@@ -140,7 +141,7 @@ export default function ProductsPage() {
       </div>
 
       {db.categories.length > 0 ? (
-        <div className="hide-scroll flex gap-1.5 overflow-x-auto pb-1">
+        <div className="flex flex-wrap gap-1.5">
           <button
             onClick={() => setCategoryId('')}
             className={cx(
@@ -302,38 +303,28 @@ export default function ProductsPage() {
                   placeholder="أسود"
                 />
               </Field>
-              <Field label={`سعر الشراء (${currency})`}>
-                <Input
-                  type="number"
-                  inputMode="decimal"
-                  value={editing.cost || ''}
-                  onChange={(event) => setEditing({ ...editing, cost: Number(event.target.value) })}
+              <Field label={`سعر شراء القطعة (${currency})`}>
+                <NumberInput
+                  value={editing.cost}
+                  onValueChange={(cost) => setEditing({ ...editing, cost })}
                 />
               </Field>
-              <Field label={`سعر البيع (${currency})`}>
-                <Input
-                  type="number"
-                  inputMode="decimal"
-                  value={editing.price || ''}
-                  onChange={(event) => setEditing({ ...editing, price: Number(event.target.value) })}
+              <Field label={`سعر بيع القطعة (${currency})`}>
+                <NumberInput
+                  value={editing.price}
+                  onValueChange={(price) => setEditing({ ...editing, price })}
                 />
               </Field>
               <Field label="الكمية بالمخزون">
-                <Input
-                  type="number"
-                  inputMode="numeric"
+                <NumberInput
                   value={editing.stock}
-                  onChange={(event) => setEditing({ ...editing, stock: Number(event.target.value) })}
+                  onValueChange={(stock) => setEditing({ ...editing, stock })}
                 />
               </Field>
               <Field label="عمولة القطعة" hint="تُكتب يدوياً لكل قطعة">
-                <Input
-                  type="number"
-                  inputMode="decimal"
-                  value={editing.commission || ''}
-                  onChange={(event) =>
-                    setEditing({ ...editing, commission: Number(event.target.value) })
-                  }
+                <NumberInput
+                  value={editing.commission}
+                  onValueChange={(commission) => setEditing({ ...editing, commission })}
                 />
               </Field>
             </div>
