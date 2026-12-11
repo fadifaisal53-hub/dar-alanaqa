@@ -148,6 +148,8 @@ interface StoreValue {
   addPurchase: (input: PurchaseInput, newProducts?: Product[], sellPrices?: SellPrice[]) => Purchase;
   updateSale: (id: string, input: SaleInput) => Sale;
   updatePurchase: (id: string, input: PurchaseInput, sellPrices?: SellPrice[]) => Purchase;
+  deleteSale: (id: string) => void;
+  deletePurchase: (id: string) => void;
   addReturn: (input: ReturnInput) => ReturnDoc;
   addPayment: (input: PaymentInput) => Payment;
   addAccount: (account: Account) => void;
@@ -687,6 +689,38 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }));
         return purchase;
       },
+
+      deleteSale: (id) =>
+        setDb((prev) => {
+          const sale = prev.sales.find((row) => row.id === id);
+          if (!sale) return prev;
+          return {
+            ...prev,
+            sales: prev.sales.filter((row) => row.id !== id),
+            products: prev.products.map((product) => {
+              const back = sale.items
+                .filter((item) => item.productId === product.id)
+                .reduce((sum, item) => sum + item.qty, 0);
+              return back ? { ...product, stock: product.stock + back } : product;
+            }),
+          };
+        }),
+
+      deletePurchase: (id) =>
+        setDb((prev) => {
+          const purchase = prev.purchases.find((row) => row.id === id);
+          if (!purchase) return prev;
+          return {
+            ...prev,
+            purchases: prev.purchases.filter((row) => row.id !== id),
+            products: prev.products.map((product) => {
+              const out = purchase.items
+                .filter((item) => item.productId === product.id)
+                .reduce((sum, item) => sum + item.qty, 0);
+              return out ? { ...product, stock: Math.max(0, product.stock - out) } : product;
+            }),
+          };
+        }),
 
       addReturn: (input) => {
         if (input.items.length === 0) fail('أضف قطعة واحدة على الأقل');

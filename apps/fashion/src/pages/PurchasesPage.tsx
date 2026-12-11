@@ -22,7 +22,7 @@ import {
 type Line = { productId: string; qty: number; cost: number; sell: number };
 
 export default function PurchasesPage() {
-  const { db, addPurchase, updatePurchase, saveSupplier } = useStore();
+  const { db, addPurchase, updatePurchase, deletePurchase, saveSupplier } = useStore();
   const toast = useToast();
   const [addingItem, setAddingItem] = useState(false);
   /* New pieces stay here until the invoice is saved. */
@@ -252,6 +252,22 @@ export default function PurchasesPage() {
                     aria-label="طباعة"
                   >
                     <Printer size={17} />
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (
+                        !window.confirm(
+                          `حذف فاتورة الشراء ${purchase.ref}؟ تنقص الكميات من المخزون ويُزال الدين عنها.`,
+                        )
+                      )
+                        return;
+                      deletePurchase(purchase.id);
+                      toast('حذفنا فاتورة الشراء وعدّلنا المخزون');
+                    }}
+                    className="grid place-items-center size-9 rounded-xl bg-[#fbeae6] text-bad border border-bad/30"
+                    aria-label="حذف"
+                  >
+                    <Trash2 size={16} />
                   </button>
                 </div>
               </Card>

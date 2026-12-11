@@ -26,7 +26,7 @@ type Line = { productId: string; qty: number; price: number; commission: number 
 type Filter = 'today' | 'week' | 'all';
 
 export default function SalesPage() {
-  const { db, session, addSale, updateSale, saveCustomer } = useStore();
+  const { db, session, addSale, updateSale, deleteSale, saveCustomer } = useStore();
   const toast = useToast();
   const [addingItem, setAddingItem] = useState(false);
   /* New pieces stay here until the invoice is saved. */
@@ -304,6 +304,26 @@ export default function SalesPage() {
                     aria-label="طباعة"
                   >
                     <Printer size={17} />
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (db.returns.some((doc) => doc.saleId === sale.id)) {
+                        toast('هذه الفاتورة لها مرتجع. احذفي المرتجع أولاً', 'bad');
+                        return;
+                      }
+                      if (
+                        !window.confirm(
+                          `حذف الفاتورة ${sale.invoiceNo}؟ ترجع قطعها إلى المخزون ويُزال الدين عنها.`,
+                        )
+                      )
+                        return;
+                      deleteSale(sale.id);
+                      toast('حذفنا الفاتورة وأعدنا القطع إلى المخزون');
+                    }}
+                    className="grid place-items-center size-9 rounded-xl bg-[#fbeae6] text-bad border border-bad/30"
+                    aria-label="حذف"
+                  >
+                    <Trash2 size={16} />
                   </button>
                 </div>
               </Card>
