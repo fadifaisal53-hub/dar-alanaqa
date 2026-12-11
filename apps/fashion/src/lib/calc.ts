@@ -4,6 +4,7 @@ import type {
   Marketer,
   Purchase,
   ReturnDoc,
+  ReturnLine,
   Sale,
   Tier,
 } from './types';
@@ -41,6 +42,67 @@ export const returnCommission = (doc: ReturnDoc) =>
 
 export const returnCost = (doc: ReturnDoc) =>
   doc.items.reduce((sum, item) => sum + item.qty * item.cost, 0);
+
+export interface ReturnOverflow {
+  productId: string;
+  /** qty of other vouchers plus the qty asked now */
+  asked: number;
+  sold: number;
+  used: number;
+}
+
+/**
+ * Lists the pieces a return asks back twice. The document being edited is left
+ * out (ignoreId), so its own quantity is never counted against itself.
+ */
+export function returnOverflow(
+  db: Database,
+  saleId: string | undefined,
+  items: ReturnLine[],
+  ignoreId?: string,
+): ReturnOverflow[] {
+  if (!saleId) return [];
+  const sale = db.sales.find((row) => row.id === saleId);
+  if (!sale) return [];
+
+  const sold = new Map<string, number>();
+  for (const line of sale.items)
+    sold.set(line.productId, (sold.get(line.productId) ?? 0) + line.qty);
+
+  const used = new Map<string, number>();
+  for (const doc of db.returns.filter((row) => row.saleId === saleId && row.id !== ignoreId))
+    for (const line of doc.items)
+      used.set(line.productId, (used.get(line.productId) ?? 0) + line.qty);
+
+  const wanted = new Map<string, number>();
+  for (const item of items)
+    wanted.set(item.productId, (wanted.get(item.productId) ?? 0) + item.qty);
+
+  const bad: ReturnOverflow[] = [];
+  for (const [productId, qty] of wanted) {
+    const limit = sold.get(productId) ?? 0;
+    const already = used.get(productId) ?? 0;
+    if (already + qty > limit) bad.push({ productId, asked: already + qty, sold: limit, used: already });
+  }
+  return bad;
+}
+
+/** How much of an invoice line is still available to one return document. */
+export function returnRoom(
+  db: Database,
+  saleId: string | undefined,
+  productId: string,
+  soldQty: number,
+  ignoreId?: string,
+): number {
+  if (!saleId) return soldQty;
+  const used = db.returns
+    .filter((doc) => doc.saleId === saleId && doc.id !== ignoreId)
+    .flatMap((doc) => doc.items)
+    .filter((item) => item.productId === productId)
+    .reduce((sum, item) => sum + item.qty, 0);
+  return Math.max(0, soldQty - used);
+}
 
 export const purchaseTotal = (purchase: Purchase) =>
   purchase.items.reduce((sum, item) => sum + item.qty * item.cost, 0);

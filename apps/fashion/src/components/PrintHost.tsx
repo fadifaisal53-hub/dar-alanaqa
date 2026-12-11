@@ -1,16 +1,30 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Printer } from 'lucide-react';
-import { closePrint, subscribePrint, type PrintJob } from '@/lib/print';
+import { ArrowRight, Loader2, Printer } from 'lucide-react';
+import { closePrint, printSheet, subscribePrint, type PrintJob } from '@/lib/print';
+import { useToast } from '@/components/ui';
 
 /** Full-screen sheet for printing. It stays inside the app, with a way back. */
 export function PrintHost() {
   const [job, setJob] = useState<PrintJob | null>(null);
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
 
   useEffect(() => subscribePrint(setJob), []);
 
   if (!job) return null;
 
   const stamp = new Date().toLocaleString('ar-EG-u-nu-latn');
+
+  const run = async () => {
+    setBusy(true);
+    try {
+      await printSheet(job, stamp);
+    } catch (error) {
+      toast(`تعذر فتح الطباعة: ${(error as Error).message}`, 'bad');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div className="print-root fixed inset-0 z-[70] flex flex-col bg-white text-ink">
@@ -26,10 +40,12 @@ export function PrintHost() {
         <p className="min-w-0 flex-1 truncate text-[0.7rem] text-muted">{job.title}</p>
         <button
           type="button"
-          onClick={() => window.print()}
+          onClick={() => void run()}
+          disabled={busy}
           className="btn btn-gold !py-2 gap-1 text-xs"
         >
-          <Printer size={15} /> طباعة / PDF
+          {busy ? <Loader2 size={15} className="animate-spin" /> : <Printer size={15} />}
+          {busy ? 'جارٍ الفتح…' : 'طباعة / PDF'}
         </button>
       </div>
 
@@ -49,7 +65,7 @@ export function PrintHost() {
             <span>
               {job.shop} — {job.title}
             </span>
-            <span>صفحة 1</span>
+            <span>{stamp}</span>
           </div>
         </div>
       </div>

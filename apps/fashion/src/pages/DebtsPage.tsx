@@ -26,6 +26,7 @@ import {
   Select,
   Stat,
   cx,
+  useConfirm,
   useToast,
 } from '@/components/ui';
 import { PaymentModal } from '@/components/PaymentModal';
@@ -33,8 +34,9 @@ import { PaymentModal } from '@/components/PaymentModal';
 type Tab = 'customers' | 'suppliers' | 'marketers';
 
 export default function DebtsPage() {
-  const { db, deletePayment, updatePayment } = useStore();
+  const { db, deletePayment, updatePayment, clearDebt } = useStore();
   const toast = useToast();
+  const confirm = useConfirm();
   const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
   const [payAmount, setPayAmount] = useState(0);
   const [payMethod, setPayMethod] = useState<'cash' | 'transfer'>('cash');
@@ -209,6 +211,27 @@ export default function DebtsPage() {
                 >
                   <MessageCircle size={15} />
                 </button>
+                <button
+                  onClick={async () => {
+                    const sales = db.sales.filter((sale) => sale.customerId === customer.id).length;
+                    const returns = db.returns.filter((doc) => doc.customerId === customer.id).length;
+                    const payments = db.payments.filter(
+                      (row) => row.party === 'customer' && row.partyId === customer.id,
+                    ).length;
+                    const ok = await confirm({
+                      title: `حذف دين ${customer.name}`,
+                      message: `سيُحذف كل ما يخص هذه العميلة: ${sales} فاتورة، ${returns} مرتجع، ${payments} دفعة. تعود القطع إلى المخزون ويصبح الرصيد صفراً.`,
+                      okLabel: 'نعم، احذف الدين',
+                    });
+                    if (!ok) return;
+                    clearDebt('customer', customer.id);
+                    toast('حذفنا دين العميلة وعدّلنا المخزون');
+                  }}
+                  className="grid place-items-center size-9 rounded-xl bg-[#fbeae6] text-bad border border-bad/30"
+                  aria-label="حذف الدين"
+                >
+                  <Trash2 size={15} />
+                </button>
               </div>
             </Card>
           ))}
@@ -242,6 +265,28 @@ export default function DebtsPage() {
                   aria-label="كشف حساب"
                 >
                   <Printer size={15} />
+                </button>
+                <button
+                  onClick={async () => {
+                    const purchases = db.purchases.filter(
+                      (purchase) => purchase.supplierId === supplier.id,
+                    ).length;
+                    const payments = db.payments.filter(
+                      (row) => row.party === 'supplier' && row.partyId === supplier.id,
+                    ).length;
+                    const ok = await confirm({
+                      title: `حذف دين المورد ${supplier.name}`,
+                      message: `سيُحذف كل ما يخص هذا المورد: ${purchases} فاتورة شراء، ${payments} دفعة. تنقص كمياتها من المخزون ويصبح الرصيد صفراً.`,
+                      okLabel: 'نعم، احذف الدين',
+                    });
+                    if (!ok) return;
+                    clearDebt('supplier', supplier.id);
+                    toast('حذفنا دين المورد وعدّلنا المخزون');
+                  }}
+                  className="grid place-items-center size-9 rounded-xl bg-[#fbeae6] text-bad border border-bad/30"
+                  aria-label="حذف الدين"
+                >
+                  <Trash2 size={15} />
                 </button>
               </div>
             </Card>
@@ -318,8 +363,12 @@ export default function DebtsPage() {
                     <Pencil size={14} />
                   </button>
                   <button
-                    onClick={() => {
-                      if (!window.confirm('حذف هذه الدفعة؟ يرجع المبلغ إلى الدين.')) return;
+                    onClick={async () => {
+                      const ok = await confirm({
+                        title: 'حذف الدفعة',
+                        message: 'يرجع مبلغ الدفعة إلى الدين من جديد. هل تريد الحذف؟',
+                      });
+                      if (!ok) return;
                       deletePayment(payment.id);
                       toast('حذفنا الدفعة ورجع المبلغ إلى الدين');
                     }}

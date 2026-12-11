@@ -10,6 +10,7 @@ import {
   Palette,
   RefreshCw,
   Save,
+  Trash2,
   Upload,
 } from 'lucide-react';
 import { useStore } from '@/lib/store';
@@ -22,7 +23,15 @@ import {
   quickUnlockIsOn,
   quickUnlockSupported,
 } from '@/lib/biometric';
-import { Button, Card, Field, Input, SectionTitle, useToast } from '@/components/ui';
+import {
+  Button,
+  Card,
+  Field,
+  Input,
+  SectionTitle,
+  useConfirm,
+  useToast,
+} from '@/components/ui';
 
 /* Each catalog is a set of CSS color variables in styles/index.css. */
 const THEMES: { id: ThemeId; name: string; hint: string; colors: string[] }[] = [
@@ -39,8 +48,10 @@ const syncLabel = {
 } as const;
 
 export default function SettingsPage() {
-  const { db, cloud, updateSettings, replaceDatabase, signOut } = useStore();
+  const { db, cloud, updateSettings, replaceDatabase, resetOperations, resetAll, signOut } =
+    useStore();
   const toast = useToast();
+  const confirm = useConfirm();
   const fileInput = useRef<HTMLInputElement>(null);
   const [shopName, setShopName] = useState(db.settings.shopName);
   const [currency, setCurrency] = useState(db.settings.currency);
@@ -358,9 +369,11 @@ export default function SettingsPage() {
             if (!file) return;
             try {
               const next = parseBackup(await file.text());
-              const ok = window.confirm(
-                `سيُستبدل كل البيانات الحالية ببيانات الملف «${file.name}». هل تريدين المتابعة؟`,
-              );
+              const ok = await confirm({
+                title: 'استيراد نسخة احتياطية',
+                message: `سيُستبدل كل البيانات الحالية ببيانات الملف «${file.name}». هل تريد المتابعة؟`,
+                okLabel: 'نعم، استورد',
+              });
               if (!ok) return;
               replaceDatabase(next);
               toast('تم استيراد البيانات');
@@ -369,6 +382,55 @@ export default function SettingsPage() {
             }
           }}
         />
+      </Card>
+
+      <Card className="space-y-3 border-bad/30">
+        <div className="flex items-center gap-3">
+          <Trash2 size={18} className="text-bad" />
+          <p className="text-sm font-bold">تصفير النظام</p>
+        </div>
+        <p className="text-[0.7rem] text-muted leading-relaxed">
+          «تصفير العمليات» يحذف كل الفواتير والمشتريات والمرتجعات والدفعات. تبقى الأصناف
+          والعميلات والموردون والمسوقات، ويبقى المخزون بكمياته الحالية.
+        </p>
+        <Button
+          variant="soft"
+          className="w-full"
+          onClick={async () => {
+            const ok = await confirm({
+              title: 'تصفير كل العمليات',
+              message:
+                'ستُحذف كل الفواتير والمشتريات والمرتجعات والدفعات. تبقى الأصناف والناس كما هي، ويبقى المخزون بالكميات الحالية. هل تريد المتابعة؟',
+              okLabel: 'نعم، صفّر',
+            });
+            if (!ok) return;
+            resetOperations();
+            toast('صفّرنا كل العمليات');
+          }}
+        >
+          <RefreshCw size={16} /> تصفير العمليات
+        </Button>
+        <p className="text-[0.7rem] text-muted leading-relaxed">
+          «حذف كل البيانات» يفرّغ المتجر تماماً: الأصناف والتصنيفات والعميلات والموردون
+          والمسوقات وكل الحركات. يبقى حسابك والإعدادات فقط.
+        </p>
+        <Button
+          variant="danger"
+          className="w-full"
+          onClick={async () => {
+            const ok = await confirm({
+              title: 'حذف كل بيانات المتجر',
+              message:
+                'سيُحذف كل شيء: الأصناف والتصنيفات والعميلات والموردون والمسوقات وكل الفواتير والمرتجعات والدفعات. لا يمكن الرجوع بعد الحفظ. هل تريد المتابعة؟',
+              okLabel: 'نعم، احذف الكل',
+            });
+            if (!ok) return;
+            resetAll();
+            toast('حذفنا كل بيانات المتجر');
+          }}
+        >
+          <Trash2 size={16} /> حذف كل البيانات
+        </Button>
       </Card>
 
       <Button variant="soft" className="w-full" onClick={signOut}>

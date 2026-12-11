@@ -14,6 +14,7 @@ import {
   SectionTitle,
   Select,
   cx,
+  useConfirm,
   useToast,
 } from '@/components/ui';
 
@@ -50,6 +51,7 @@ const blank = (categoryId?: string): Product => ({
 export default function ProductsPage() {
   const { db, saveProduct, deleteProduct, saveCategory, deleteCategory } = useStore();
   const toast = useToast();
+  const confirm = useConfirm();
   const [query, setQuery] = useState('');
   const [onlyLow, setOnlyLow] = useState(false);
   const [categoryId, setCategoryId] = useState('');
@@ -190,8 +192,12 @@ export default function ProductsPage() {
                           <Pencil size={14} />
                         </button>
                         <button
-                          onClick={() => {
-                            if (!window.confirm(`حذف «${product.name}» من المخزون؟`)) return;
+                          onClick={async () => {
+                            const ok = await confirm({
+                              title: `حذف «${product.name}»`,
+                              message: 'سيُحذف الصنف من المخزون. هل تريد المتابعة؟',
+                            });
+                            if (!ok) return;
                             try {
                               deleteProduct(product.id);
                               toast('حذفنا الصنف من المخزون');
@@ -379,13 +385,12 @@ export default function ProductsPage() {
                     <p className="text-[0.65rem] text-muted">{count} قطعة</p>
                   </div>
                   <button
-                    onClick={() => {
-                      if (
-                        !window.confirm(
-                          `حذف التصنيف «${category.name}»؟ القطع تبقى لكن بلا تصنيف.`,
-                        )
-                      )
-                        return;
+                    onClick={async () => {
+                      const ok = await confirm({
+                        title: `حذف التصنيف «${category.name}»`,
+                        message: 'القطع تبقى لكن بلا تصنيف. هل تريد الحذف؟',
+                      });
+                      if (!ok) return;
                       deleteCategory(category.id);
                       if (categoryId === category.id) setCategoryId('');
                       toast('حذفنا التصنيف');

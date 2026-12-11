@@ -19,6 +19,7 @@ import {
   SectionTitle,
   Select,
   cx,
+  useConfirm,
   useToast,
 } from '@/components/ui';
 
@@ -28,6 +29,7 @@ type Filter = 'today' | 'week' | 'all';
 export default function SalesPage() {
   const { db, session, addSale, updateSale, deleteSale, saveCustomer } = useStore();
   const toast = useToast();
+  const confirm = useConfirm();
   const [addingItem, setAddingItem] = useState(false);
   /* New pieces stay here until the invoice is saved. */
   const [pending, setPending] = useState<Product[]>([]);
@@ -307,17 +309,17 @@ export default function SalesPage() {
                     <Printer size={17} />
                   </button>
                   <button
-                    onClick={() => {
+                    onClick={async () => {
                       if (db.returns.some((doc) => doc.saleId === sale.id)) {
                         toast('هذه الفاتورة لها مرتجع. احذفي المرتجع أولاً', 'bad');
                         return;
                       }
-                      if (
-                        !window.confirm(
-                          `حذف الفاتورة ${sale.invoiceNo}؟ ترجع قطعها إلى المخزون ويُزال الدين عنها.`,
-                        )
-                      )
-                        return;
+                      const ok = await confirm({
+                        title: `حذف الفاتورة ${sale.invoiceNo}`,
+                        message:
+                          'ترجع قطع الفاتورة إلى المخزون ويُزال الدين عنها. هل تريد الحذف؟',
+                      });
+                      if (!ok) return;
                       deleteSale(sale.id);
                       toast('حذفنا الفاتورة وأعدنا القطع إلى المخزون');
                     }}

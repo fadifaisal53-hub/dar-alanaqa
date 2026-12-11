@@ -4,7 +4,7 @@ import { Pencil, Plus, Printer, RotateCcw, Trash2 } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import type { ReturnDoc } from '@/lib/types';
 import { money, formatDate } from '@/lib/format';
-import { returnTotal, saleTotal } from '@/lib/calc';
+import { returnRoom, returnTotal, saleTotal } from '@/lib/calc';
 import { openPrint, table } from '@/lib/print';
 import {
   Button,
@@ -15,12 +15,14 @@ import {
   Modal,
   SectionTitle,
   Select,
+  useConfirm,
   useToast,
 } from '@/components/ui';
 
 export default function ReturnsPage() {
   const { db, addReturn, updateReturn, deleteReturn } = useStore();
   const toast = useToast();
+  const confirm = useConfirm();
   const [params, setParams] = useSearchParams();
   const [open, setOpen] = useState(params.get('new') === '1');
   const [editing, setEditing] = useState<ReturnDoc | null>(null);
@@ -36,13 +38,13 @@ export default function ReturnsPage() {
   );
   const sale = db.sales.find((item) => item.id === saleId);
 
-  /* The edited document does not count against its own quantities. */
-  const alreadyReturned = (productId: string) =>
-    db.returns
-      .filter((doc) => doc.saleId === saleId && doc.id !== editing?.id)
-      .flatMap((doc) => doc.items)
-      .filter((item) => item.productId === productId)
-      .reduce((sum, item) => sum + item.qty, 0);
+  /*
+   * The edited document is left out on purpose: its pieces are already back in
+   * the stock, so it must not be counted twice. What is left is the room this
+   * document still has.
+   */
+  const room = (productId: string, soldQty: number) =>
+    returnRoom(db, saleId, productId, soldQty, editing?.id);
 
   const close = () => {
     setOpen(false);
@@ -185,13 +187,13 @@ export default function ReturnsPage() {
                         <Pencil size={14} />
                       </button>
                       <button
-                        onClick={() => {
-                          if (
-                            !window.confirm(
-                              `حذف المرتجع ${doc.ref}؟ تنقص كميته من المخزون ويعود الرصيد كما كان.`,
-                            )
-                          )
-                            return;
+                        onClick={async () => {
+                          const ok = await confirm({
+                            title: `حذف المرتجع ${doc.ref}`,
+                            message:
+                              'تنقص كمية المرتجع من المخزون ويعود رصيد العميلة كما كان. هل تريد المتابعة؟',
+                          });
+                          if (!ok) return;
                           deleteReturn(doc.id);
                           toast('حذفنا المرتجع وعدّلنا المخزون');
                         }}
@@ -244,7 +246,7 @@ export default function ReturnsPage() {
             <div className="space-y-2">
               {sale.items.map((item) => {
                 const product = db.products.find((p) => p.id === item.productId);
-                const max = item.qty - alreadyReturned(item.productId);
+                const max = room(item.productId, item.qty);
                 return (
                   <div
                     key={item.productId}

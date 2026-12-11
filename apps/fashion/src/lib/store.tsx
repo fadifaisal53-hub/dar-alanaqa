@@ -25,7 +25,15 @@ import type {
 } from './types';
 import { Capacitor } from '@capacitor/core';
 import { normalizeDatabase, seedDatabase } from './seed';
-import { marketerLevel, returnTotal, round, saleTotal, today, TIER_BONUS } from './calc';
+import {
+  marketerLevel,
+  returnOverflow,
+  returnTotal,
+  round,
+  saleTotal,
+  today,
+  TIER_BONUS,
+} from './calc';
 import {
   arabicAuthError,
   authRedirect,
@@ -159,6 +167,12 @@ interface StoreValue {
   saveSupplier: (supplier: Supplier) => void;
   deleteSupplier: (id: string) => void;
   deletePayment: (id: string) => void;
+  /** Deletes every invoice behind a party debt, so its balance becomes zero. */
+  clearDebt: (party: 'customer' | 'supplier', partyId: string) => void;
+  /** Clears every invoice, return and payment; items and people stay. */
+  resetOperations: () => void;
+  /** Empties the shop; accounts and settings stay. */
+  resetAll: () => void;
   /** newProducts are created in the same update, for items typed in the invoice. */
   addSale: (input: SaleInput, newProducts?: Product[]) => Sale;
   addPurchase: (input: PurchaseInput, newProducts?: Product[], sellPrices?: SellPrice[]) => Purchase;
@@ -345,6 +359,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
     };
 
+    /* A return can never take back more than the invoice sold. The edited
+       document is left out, so it does not count against itself. */
+    const checkReturn = (
+      saleId: string | undefined,
+      items: ReturnLine[],
+      ignoreId?: string,
+    ) => {
+      for (const item of items) {
+        if (!item.productId) fail('اختر القطعة');
+        if (!Number.isInteger(item.qty) || item.qty < 1) fail('الكمية يجب أن تكون أكبر من صفر');
+      }
+      if (saleId && !db.sales.some((row) => row.id === saleId)) fail('الفاتورة غير موجودة');
+      for (const bad of returnOverflow(db, saleId, items, ignoreId)) {
+        const product = db.products.find((row) => row.id === bad.productId);
+        fail(
+          `لا يمكن إرجاع ${bad.asked} من «${product?.name ?? 'قطعة'}»: المباع ${bad.sold} والمُرجَع في سندات أخرى ${bad.used}`,
+        );
+      }
+    };
+
     return {
       db,
       session,
@@ -515,12 +549,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           };
         }),
 
-      deleteProduct: (id) =>
-        setDb((prev) => {
-          const used = prev.sales.some((sale) => sale.items.some((item) => item.productId === id));
-          if (used) fail('لا يمكن حذف قطعة لها حركات بيع. عدّل الكمية بدلاً من الحذف.');
-          return { ...prev, products: prev.products.filter((p) => p.id !== id) };
-        }),
+      /* The check runs before setDb: a throw inside the updater broke the screen. */
+      deleteProduct: (id) => {
+        const used = db.sales.some((sale) => sale.items.some((item) => item.productId === id));
+        if (used) fail('لا يمكن حذف قطعة لها حركات بيع. عدّل الكمية بدلاً من الحذف.');
+        setDb((prev) => ({ ...prev, products: prev.products.filter((p) => p.id !== id) }));
+      },
 
 
       saveCategory: (category) =>
@@ -600,6 +634,70 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setDb((prev) => ({
           ...prev,
           payments: prev.payments.filter((payment) => payment.id !== id),
+        })),
+
+      /* Wipes the documents behind a debt. The stock follows them, so it stays true. */
+      clearDebt: (party, partyId) =>
+        setDb((prev) => {
+          if (party === 'customer') {
+            const sales = prev.sales.filter((sale) => sale.customerId === partyId);
+            const returns = prev.returns.filter((doc) => doc.customerId === partyId);
+            const net = new Map<string, number>();
+            for (const sale of sales)
+              for (const item of sale.items)
+                net.set(item.productId, (net.get(item.productId) ?? 0) + item.qty);
+            for (const doc of returns)
+              for (const item of doc.items)
+                net.set(item.productId, (net.get(item.productId) ?? 0) - item.qty);
+            return {
+              ...prev,
+              sales: prev.sales.filter((sale) => sale.customerId !== partyId),
+              returns: prev.returns.filter((doc) => doc.customerId !== partyId),
+              payments: prev.payments.filter(
+                (p) => !(p.party === 'customer' && p.partyId === partyId),
+              ),
+              products: prev.products.map((product) => {
+                const back = net.get(product.id) ?? 0;
+                return back ? { ...product, stock: product.stock + back } : product;
+              }),
+            };
+          }
+          if (party === 'supplier') {
+            const purchases = prev.purchases.filter((p) => p.supplierId === partyId);
+            const out = new Map<string, number>();
+            for (const purchase of purchases)
+              for (const item of purchase.items)
+                out.set(item.productId, (out.get(item.productId) ?? 0) + item.qty);
+            return {
+              ...prev,
+              purchases: prev.purchases.filter((p) => p.supplierId !== partyId),
+              payments: prev.payments.filter(
+                (p) => !(p.party === 'supplier' && p.partyId === partyId),
+              ),
+              products: prev.products.map((product) => {
+                const qty = out.get(product.id) ?? 0;
+                return qty ? { ...product, stock: product.stock - qty } : product;
+              }),
+            };
+          }
+          return prev;
+        }),
+
+      resetOperations: () =>
+        setDb((prev) => ({ ...prev, sales: [], purchases: [], returns: [], payments: [] })),
+
+      resetAll: () =>
+        setDb((prev) => ({
+          ...prev,
+          products: [],
+          categories: [],
+          customers: [],
+          suppliers: [],
+          marketers: [],
+          sales: [],
+          purchases: [],
+          returns: [],
+          payments: [],
         })),
 
       addSale: (input, newProducts = []) => {
@@ -842,6 +940,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       addReturn: (input) => {
         if (input.items.length === 0) fail('أضف قطعة واحدة على الأقل');
         if (!input.customerId) fail('اختر العميلة');
+        checkReturn(input.saleId, input.items);
         const doc: ReturnDoc = {
           id: uid(),
           ref: `RET-${3000 + db.returns.length + 1}`,
@@ -857,8 +956,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           ...prev,
           returns: [doc, ...prev.returns],
           products: prev.products.map((product) => {
-            const back = input.items.find((item) => item.productId === product.id);
-            return back ? { ...product, stock: product.stock + back.qty } : product;
+            const back = input.items
+              .filter((item) => item.productId === product.id)
+              .reduce((sum, item) => sum + item.qty, 0);
+            return back ? { ...product, stock: product.stock + back } : product;
           }),
         }));
         return doc;
@@ -868,27 +969,33 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const existing = db.returns.find((doc) => doc.id === id) ?? fail('المرتجع غير موجود');
         if (input.items.length === 0) fail('أضف قطعة واحدة على الأقل');
         if (!input.customerId) fail('اختر العميلة');
+        checkReturn(input.saleId ?? existing.saleId, input.items, id);
         const doc: ReturnDoc = {
           ...existing,
+          saleId: input.saleId ?? existing.saleId,
           customerId: input.customerId,
           marketerId: input.marketerId,
           items: input.items,
           refund: input.refund,
           note: input.note,
         };
-        setDb((prev) => ({
-          ...prev,
-          returns: prev.returns.map((row) => (row.id === id ? doc : row)),
-          products: prev.products.map((product) => {
-            const before = existing.items
-              .filter((item) => item.productId === product.id)
-              .reduce((sum, item) => sum + item.qty, 0);
-            const after = input.items
-              .filter((item) => item.productId === product.id)
-              .reduce((sum, item) => sum + item.qty, 0);
-            return before === after ? product : { ...product, stock: product.stock - before + after };
-          }),
-        }));
+        setDb((prev) => {
+          const before = prev.returns.find((row) => row.id === id) ?? existing;
+          return {
+            ...prev,
+            returns: prev.returns.map((row) => (row.id === id ? doc : row)),
+            /* Only the difference moves: the stock already holds the old qty. */
+            products: prev.products.map((product) => {
+              const was = before.items
+                .filter((item) => item.productId === product.id)
+                .reduce((sum, item) => sum + item.qty, 0);
+              const now = input.items
+                .filter((item) => item.productId === product.id)
+                .reduce((sum, item) => sum + item.qty, 0);
+              return was === now ? product : { ...product, stock: product.stock - was + now };
+            }),
+          };
+        });
         return doc;
       },
 
@@ -904,7 +1011,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               const back = doc.items
                 .filter((item) => item.productId === product.id)
                 .reduce((sum, item) => sum + item.qty, 0);
-              return back ? { ...product, stock: Math.max(0, product.stock - back) } : product;
+              return back ? { ...product, stock: product.stock - back } : product;
             }),
           };
         }),
@@ -926,12 +1033,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }));
       },
 
-      addAccount: (account) =>
-        setDb((prev) => {
-          if (prev.accounts.some((a) => a.email.toLowerCase() === account.email.toLowerCase()))
-            fail('هذا البريد مستخدم بالفعل');
-          return { ...prev, accounts: [...prev.accounts, { ...account, id: account.id || uid() }] };
-        }),
+      addAccount: (account) => {
+        if (db.accounts.some((a) => a.email.toLowerCase() === account.email.toLowerCase()))
+          fail('هذا البريد مستخدم بالفعل');
+        setDb((prev) => ({
+          ...prev,
+          accounts: [...prev.accounts, { ...account, id: account.id || uid() }],
+        }));
+      },
 
       deleteAccount: (id) =>
         setDb((prev) => ({

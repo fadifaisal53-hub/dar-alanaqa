@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useState,
@@ -258,4 +259,63 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 export function useToast() {
   return useContext(ToastContext);
+}
+
+export interface ConfirmOptions {
+  title?: string;
+  message: string;
+  okLabel?: string;
+}
+
+const ConfirmContext = createContext<(options: ConfirmOptions) => Promise<boolean>>(
+  () => Promise.resolve(false),
+);
+
+/**
+ * window.confirm freezes or does nothing inside the Android WebView, so every
+ * question is drawn by the app itself.
+ */
+export function ConfirmProvider({ children }: { children: ReactNode }) {
+  const [request, setRequest] = useState<{
+    options: ConfirmOptions;
+    answer: (value: boolean) => void;
+  } | null>(null);
+
+  const confirm = useCallback(
+    (options: ConfirmOptions) =>
+      new Promise<boolean>((answer) => setRequest({ options, answer })),
+    [],
+  );
+
+  const settle = (value: boolean) => {
+    request?.answer(value);
+    setRequest(null);
+  };
+
+  return (
+    <ConfirmContext.Provider value={confirm}>
+      {children}
+      <Modal
+        open={!!request}
+        onClose={() => settle(false)}
+        title={request?.options.title ?? 'تأكيد'}
+        footer={
+          <div className="flex gap-2">
+            <Button variant="soft" className="flex-1" onClick={() => settle(false)}>
+              إلغاء
+            </Button>
+            <Button variant="danger" className="flex-1" onClick={() => settle(true)}>
+              {request?.options.okLabel ?? 'نعم، تابع'}
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-sm leading-relaxed">{request?.options.message}</p>
+      </Modal>
+    </ConfirmContext.Provider>
+  );
+}
+
+export function useConfirm() {
+  return useContext(ConfirmContext);
 }

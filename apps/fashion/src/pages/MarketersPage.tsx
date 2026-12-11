@@ -14,13 +14,26 @@ import {
   marketerSales,
 } from '@/lib/calc';
 import { openPrint, table } from '@/lib/print';
-import { Button, Card, Empty, Field, Input, Modal, SectionTitle, Select, cx, useToast } from '@/components/ui';
+import {
+  Button,
+  Card,
+  Empty,
+  Field,
+  Input,
+  Modal,
+  SectionTitle,
+  Select,
+  cx,
+  useConfirm,
+  useToast,
+} from '@/components/ui';
 
 const blank = (): Marketer => ({ id: '', name: '', phone: '', kind: 'marketer', tier: 'bronze' });
 
 export default function MarketersPage() {
   const { db, session, saveMarketer, deleteMarketer } = useStore();
   const toast = useToast();
+  const confirm = useConfirm();
   const [editing, setEditing] = useState<Marketer | null>(null);
   const currency = db.settings.currency;
 
@@ -127,13 +140,13 @@ export default function MarketersPage() {
                           <Pencil size={14} />
                         </button>
                         <button
-                          onClick={() => {
-                            if (
-                              !window.confirm(
-                                `حذف «${marketer.name}»؟ فواتيرها تبقى في السجل لكن بلا اسم مندوبة.`,
-                              )
-                            )
-                              return;
+                          onClick={async () => {
+                            const ok = await confirm({
+                              title: `حذف «${marketer.name}»`,
+                              message:
+                                'فواتيرها تبقى في السجل لكن بلا اسم مندوبة. هل تريد الحذف؟',
+                            });
+                            if (!ok) return;
                             deleteMarketer(marketer.id);
                             toast('حذفنا السجل');
                           }}
@@ -202,13 +215,13 @@ export default function MarketersPage() {
                 {editing.id ? (
                   <Button
                     variant="danger"
-                    onClick={() => {
-                      if (
-                        !window.confirm(
-                          `حذف «${editing.name}»؟ فواتيرها تبقى في السجل لكن بلا اسم مندوبة.`,
-                        )
-                      )
-                        return;
+                    onClick={async () => {
+                      const ok = await confirm({
+                        title: `حذف «${editing.name}»`,
+                        message:
+                          'فواتيرها تبقى في السجل لكن بلا اسم مندوبة. هل تريد الحذف؟',
+                      });
+                      if (!ok) return;
                       deleteMarketer(editing.id);
                       setEditing(null);
                       toast('حذفنا السجل');

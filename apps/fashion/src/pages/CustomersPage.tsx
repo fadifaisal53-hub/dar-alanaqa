@@ -17,7 +17,18 @@ import { money, formatDate, initials } from '@/lib/format';
 import { customerBalance, customerStatement, purchaseTotal, supplierBalance } from '@/lib/calc';
 import { openPrint, table } from '@/lib/print';
 import { reminderText, whatsAppLink } from '@/lib/whatsapp';
-import { Button, Card, Empty, Field, Input, Modal, SectionTitle, cx, useToast } from '@/components/ui';
+import {
+  Button,
+  Card,
+  Empty,
+  Field,
+  Input,
+  Modal,
+  SectionTitle,
+  cx,
+  useConfirm,
+  useToast,
+} from '@/components/ui';
 import { PaymentModal } from '@/components/PaymentModal';
 
 type Tab = 'customers' | 'suppliers';
@@ -26,6 +37,7 @@ type Form = { kind: Tab; id: string; name: string; phone: string; note: string }
 export default function CustomersPage() {
   const { db, saveCustomer, saveSupplier, deleteCustomer, deleteSupplier } = useStore();
   const toast = useToast();
+  const confirm = useConfirm();
   const [tab, setTab] = useState<Tab>('customers');
   const [query, setQuery] = useState('');
   const [form, setForm] = useState<Form | null>(null);
@@ -258,13 +270,13 @@ export default function CustomersPage() {
                     <Pencil size={14} />
                   </button>
                   <button
-                    onClick={() => {
-                      if (
-                        !window.confirm(
-                          `حذف العميلة «${customer.name}»؟ فواتيرها وكشف حسابها يبقيان في السجل بلا اسم.`,
-                        )
-                      )
-                        return;
+                    onClick={async () => {
+                      const ok = await confirm({
+                        title: `حذف العميلة «${customer.name}»`,
+                        message:
+                          'فواتيرها وكشف حسابها يبقيان في السجل بلا اسم. هل تريد الحذف؟',
+                      });
+                      if (!ok) return;
                       deleteCustomer(customer.id);
                       toast('حذفنا العميلة');
                     }}
@@ -346,13 +358,13 @@ export default function CustomersPage() {
                   <Pencil size={14} />
                 </button>
                 <button
-                  onClick={() => {
-                    if (
-                      !window.confirm(
-                        `حذف المورد «${supplier.name}»؟ فواتير الشراء وكشف حسابه يبقيان في السجل بلا اسم.`,
-                      )
-                    )
-                      return;
+                  onClick={async () => {
+                    const ok = await confirm({
+                      title: `حذف المورد «${supplier.name}»`,
+                      message:
+                        'فواتير الشراء وكشف حسابه يبقيان في السجل بلا اسم. هل تريد الحذف؟',
+                    });
+                    if (!ok) return;
                     deleteSupplier(supplier.id);
                     toast('حذفنا المورد');
                   }}
@@ -404,14 +416,14 @@ export default function CustomersPage() {
               {form.id ? (
                 <Button
                   variant="danger"
-                  onClick={() => {
+                  onClick={async () => {
                     const label = form.kind === 'customers' ? 'العميلة' : 'المورد';
-                    if (
-                      !window.confirm(
-                        `حذف ${label} «${form.name}»؟ الفواتير وكشوف الحساب تبقى في السجل لكن بلا اسم.`,
-                      )
-                    )
-                      return;
+                    const ok = await confirm({
+                      title: `حذف ${label} «${form.name}»`,
+                      message:
+                        'الفواتير وكشوف الحساب تبقى في السجل لكن بلا اسم. هل تريد الحذف؟',
+                    });
+                    if (!ok) return;
                     if (form.kind === 'customers') deleteCustomer(form.id);
                     else deleteSupplier(form.id);
                     setForm(null);

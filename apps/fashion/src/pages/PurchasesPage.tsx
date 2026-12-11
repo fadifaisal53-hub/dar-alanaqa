@@ -16,6 +16,7 @@ import {
   Input,
   Modal,
   SectionTitle,
+  useConfirm,
   useToast,
 } from '@/components/ui';
 
@@ -24,6 +25,7 @@ type Line = { productId: string; qty: number; cost: number; sell: number };
 export default function PurchasesPage() {
   const { db, addPurchase, updatePurchase, deletePurchase, saveSupplier } = useStore();
   const toast = useToast();
+  const confirm = useConfirm();
   const [addingItem, setAddingItem] = useState(false);
   /* New pieces stay here until the invoice is saved. */
   const [pending, setPending] = useState<Product[]>([]);
@@ -284,13 +286,13 @@ export default function PurchasesPage() {
                     <Printer size={17} />
                   </button>
                   <button
-                    onClick={() => {
-                      if (
-                        !window.confirm(
-                          `حذف فاتورة الشراء ${purchase.ref}؟ تنقص الكميات من المخزون ويُزال الدين عنها.`,
-                        )
-                      )
-                        return;
+                    onClick={async () => {
+                      const ok = await confirm({
+                        title: `حذف فاتورة الشراء ${purchase.ref}`,
+                        message:
+                          'تنقص كميات الفاتورة من المخزون ويُزال الدين عنها. هل تريد الحذف؟',
+                      });
+                      if (!ok) return;
                       deletePurchase(purchase.id);
                       toast('حذفنا فاتورة الشراء وعدّلنا المخزون');
                     }}
