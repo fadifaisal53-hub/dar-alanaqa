@@ -34,6 +34,20 @@ export async function googleEnabled(): Promise<boolean> {
   }
 }
 
+/** Sends the reset link from Supabase to the user mailbox. */
+export async function sendResetEmail(email: string): Promise<string | null> {
+  const { error } = await client().auth.resetPasswordForEmail(email.trim(), {
+    redirectTo: authRedirect,
+  });
+  return error ? arabicAuthError(error.message) : null;
+}
+
+/** Called after the reset link opens the app, while the recovery session is live. */
+export async function saveNewPassword(password: string): Promise<string | null> {
+  const { error } = await client().auth.updateUser({ password });
+  return error ? arabicAuthError(error.message) : null;
+}
+
 export interface Membership {
   shopId: string;
   role: Role;

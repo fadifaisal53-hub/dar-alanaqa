@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Crown, Loader2 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { LockScreen } from '@/components/LockScreen';
+import { ResetPasswordScreen } from '@/components/ResetPassword';
 import { quickUnlockIsOn } from '@/lib/biometric';
 import { useStore } from '@/lib/store';
 import type { Role } from '@/lib/types';
@@ -48,6 +49,7 @@ export function App() {
   const { cloud } = useStore();
   const [unlocked, setUnlocked] = useState(() => !quickUnlockIsOn());
 
+  if (cloud.enabled && cloud.recovery) return <ResetPasswordScreen />;
   if (cloud.enabled && cloud.status === 'loading') return <Splash />;
   if (cloud.enabled && cloud.status === 'ready' && !unlocked)
     return <LockScreen onUnlock={() => setUnlocked(true)} />;

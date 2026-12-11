@@ -35,7 +35,9 @@ import {
   googleEnabled,
   joinShopRemote,
   loadShopState,
+  saveNewPassword,
   saveShopState,
+  sendResetEmail,
   signOutCloud,
   supabase,
   type Membership,
@@ -124,6 +126,8 @@ export interface CloudInfo {
   error: string | null;
   /** Message from a failed cloud load. Saving stays off while it is set. */
   blocked: string | null;
+  /** True right after the user opens the password reset link. */
+  recovery: boolean;
   retryLoad: () => Promise<void>;
 }
 
@@ -136,6 +140,10 @@ interface StoreValue {
   /** One form for both: signs in, and creates the account when the email is new. */
   emailAuth: (email: string, password: string) => Promise<EmailAuthResult>;
   signInWithGoogle: () => Promise<string | null>;
+  /** Mails a reset link for a forgotten password. */
+  requestReset: (email: string) => Promise<string | null>;
+  /** Sets the new password while the reset link is open. */
+  setNewPassword: (password: string) => Promise<string | null>;
   createShop: (name: string) => Promise<string | null>;
   joinShop: (code: string) => Promise<string | null>;
   saveProduct: (product: Product) => void;
@@ -175,6 +183,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [syncing, setSyncing] = useState<CloudInfo['syncing']>('idle');
   const [cloudError, setCloudError] = useState<string | null>(null);
   const [blocked, setBlocked] = useState<string | null>(null);
+  const [recovery, setRecovery] = useState(false);
   const skipSave = useRef(true);
 
   /* Keep a local copy too, so the app still opens fast on the same phone. */
@@ -265,8 +274,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       void hydrate(user ? { id: user.id, email: user.email ?? null } : null);
     });
 
-    const { data } = supabase.auth.onAuthStateChange((_event, authSession) => {
+    const { data } = supabase.auth.onAuthStateChange((event, authSession) => {
       if (!alive) return;
+      if (event === 'PASSWORD_RECOVERY') setRecovery(true);
       const user = authSession?.user;
       void hydrate(user ? { id: user.id, email: user.email ?? null } : null);
     });
@@ -327,6 +337,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         syncing,
         error: cloudError,
         blocked,
+        recovery,
         retryLoad,
       },
 
@@ -403,6 +414,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (!data.session)
           return { error: 'تأكيد البريد مفعّل في Supabase. أوقفيه من Authentication ثم Email' };
         return { error: null };
+      },
+
+      requestReset: async (email) => {
+        if (!supabase) return 'الربط السحابي غير مفعّل';
+        return sendResetEmail(email);
+      },
+
+      setNewPassword: async (password) => {
+        if (!supabase) return 'الربط السحابي غير مفعّل';
+        const error = await saveNewPassword(password);
+        if (!error) setRecovery(false);
+        return error;
       },
 
       signInWithGoogle: async () => {

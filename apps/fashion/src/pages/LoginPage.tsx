@@ -4,16 +4,20 @@ import { Capacitor } from '@capacitor/core';
 import { Crown, Download, Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { googleEnabled } from '@/lib/cloud';
-import { Button, Card, Field, Input, useToast } from '@/components/ui';
+import { Button, Card, Field, Input, Modal, useToast } from '@/components/ui';
 
 export default function LoginPage() {
-  const { session, emailAuth, signInWithGoogle, cloud } = useStore();
+  const { session, emailAuth, signInWithGoogle, requestReset, cloud } = useStore();
   const toast = useToast();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'email' | 'google' | null>(null);
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetNote, setResetNote] = useState<string | null>(null);
   /** null while we ask Supabase, so the button does not do nothing quietly. */
   const [googleReady, setGoogleReady] = useState<boolean | null>(cloud.enabled ? null : false);
 
@@ -107,6 +111,20 @@ export default function LoginPage() {
               </div>
             </Field>
 
+            {cloud.enabled ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setResetEmail(email);
+                  setResetNote(null);
+                  setForgotOpen(true);
+                }}
+                className="text-xs font-bold text-gold-deep"
+              >
+                نسيت كلمة المرور؟
+              </button>
+            ) : null}
+
             {error ? (
               <p className="rounded-xl border border-bad/20 bg-bad/5 px-3 py-2 text-sm font-semibold text-bad leading-relaxed">
                 {error}
@@ -168,6 +186,46 @@ export default function LoginPage() {
         <p className="mt-6 text-center text-[0.65rem] text-muted leading-relaxed">
           © 2026 دار الأناقة — جميع الحقوق محفوظة
         </p>
+
+        <Modal open={forgotOpen} onClose={() => setForgotOpen(false)} title="نسيت كلمة المرور">
+          <p className="text-sm leading-relaxed text-muted">
+            اكتب بريد الحساب. نرسل لك رابطاً لتعيين كلمة مرور جديدة.
+          </p>
+          <Field label="البريد الإلكتروني">
+            <Input
+              type="email"
+              dir="ltr"
+              inputMode="email"
+              className="text-left"
+              value={resetEmail}
+              onChange={(event) => {
+                setResetEmail(event.target.value);
+                setResetNote(null);
+              }}
+            />
+          </Field>
+          {resetNote ? (
+            <p className="rounded-xl border border-sand bg-cream-2/70 px-3 py-2 text-xs font-semibold leading-relaxed">
+              {resetNote}
+            </p>
+          ) : null}
+          <Button
+            variant="gold"
+            className="w-full"
+            disabled={resetBusy || !resetEmail.trim()}
+            onClick={async () => {
+              setResetBusy(true);
+              const message = await requestReset(resetEmail);
+              setResetBusy(false);
+              setResetNote(
+                message ?? 'أرسلنا رابط الاستعادة. افتح بريدك واضغط الرابط.',
+              );
+            }}
+          >
+            {resetBusy ? <Loader2 size={16} className="animate-spin" /> : null}
+            إرسال رابط الاستعادة
+          </Button>
+        </Modal>
       </div>
     </div>
   );
