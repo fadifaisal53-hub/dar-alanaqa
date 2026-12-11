@@ -87,6 +87,94 @@ body {
   font-family: var(--font-display);
 }
 
+/* Printable sheet, drawn inside the app. Ruled rows, so the words do not run together. */
+.print-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  border-bottom: 2px solid var(--color-gold);
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+}
+
+.print-brand {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.print-doc table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 10px 0 16px;
+}
+
+.print-doc th,
+.print-doc td {
+  border: 1px solid #d9cfbc;
+  padding: 6px 8px;
+  text-align: right;
+  font-size: 0.82rem;
+  vertical-align: top;
+}
+
+.print-doc thead th {
+  background: #f7f2e7;
+  font-weight: 700;
+}
+
+.print-doc .num {
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.print-doc .muted {
+  color: var(--color-muted);
+}
+
+.print-doc h2 {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  margin: 0 0 4px;
+}
+
+.print-doc h3 {
+  font-size: 1rem;
+  margin: 14px 0 4px;
+}
+
+.print-doc p {
+  margin: 4px 0;
+}
+
+.print-doc .totals {
+  width: 60%;
+  margin-inline-start: auto;
+}
+
+.print-doc .totals td {
+  border: 0;
+  border-bottom: 1px solid #e6dfd0;
+}
+
+.print-doc .totals tr:last-child td {
+  border-top: 1px solid #14110e;
+  border-bottom: 0;
+  font-weight: 700;
+}
+
+.print-foot {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 20px;
+  border-top: 1px dashed var(--color-gold);
+  padding-top: 8px;
+  font-size: 0.68rem;
+  color: var(--color-muted);
+}
+
 /* In the components layer, so a bg-* or border-* class on the card can win. */
 @layer components {
   .card {
@@ -269,5 +357,29 @@ body {
 @media print {
   body {
     background: #fff;
+  }
+
+  /* Only the sheet prints; the app behind it and the buttons stay off the page. */
+  body * {
+    visibility: hidden;
+  }
+
+  .print-root,
+  .print-root * {
+    visibility: visible;
+  }
+
+  .print-root {
+    position: absolute;
+    inset: 0;
+    height: auto;
+  }
+
+  .print-scroll {
+    overflow: visible;
+  }
+
+  .print-toolbar {
+    display: none !important;
   }
 }

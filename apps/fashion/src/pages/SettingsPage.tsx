@@ -39,7 +39,7 @@ const syncLabel = {
 } as const;
 
 export default function SettingsPage() {
-  const { db, cloud, updateSettings, replaceDatabase, resetDemo, signOut } = useStore();
+  const { db, cloud, updateSettings, replaceDatabase, signOut } = useStore();
   const toast = useToast();
   const fileInput = useRef<HTMLInputElement>(null);
   const [shopName, setShopName] = useState(db.settings.shopName);
@@ -371,29 +371,6 @@ export default function SettingsPage() {
         />
       </Card>
 
-      <Card className="space-y-3">
-        <div className="flex items-center gap-3">
-          <DatabaseBackup size={18} className="text-gold-deep" />
-          <p className="text-sm font-bold">حذف كل البيانات</p>
-        </div>
-        <p className="text-[0.7rem] text-muted leading-relaxed">
-          يحذف كل القطع والعميلات والموردين والمسوقات والفواتير والديون من التطبيق، ويعيده فارغاً
-          بقائمة تصنيفات جاهزة. لا حاجة لأي بيانات تجريبية. في وضع السحابة يُرفع هذا التغيير لكل
-          الأجهزة، لذا صدّري نسخة احتياطية أولاً.
-        </p>
-        <Button
-          variant="danger"
-          onClick={() => {
-            if (!window.confirm('حذف كل البيانات؟ لا يمكن التراجع.')) return;
-            if (!window.confirm('تأكيد أخير: سيُحذف كل شيء من هذا المتجر.')) return;
-            resetDemo();
-            toast('حذفنا كل البيانات');
-          }}
-        >
-          حذف كل البيانات
-        </Button>
-      </Card>
-
       <Button variant="soft" className="w-full" onClick={signOut}>
         <LogOut size={16} /> تسجيل الخروج
       </Button>
@@ -401,6 +378,7 @@ export default function SettingsPage() {
       <p className="pb-2 text-center text-[0.65rem] text-muted leading-relaxed">
         © 2026 دار الأناقة — جميع الحقوق محفوظة · الإصدار {APP_VERSION}
       </p>
+
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Crown, Loader2 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { LockScreen } from '@/components/LockScreen';
+import { PrintHost } from '@/components/PrintHost';
 import { ResetPasswordScreen } from '@/components/ResetPassword';
 import { quickUnlockIsOn } from '@/lib/biometric';
 import { useStore } from '@/lib/store';
@@ -57,6 +58,7 @@ export function App() {
 
   return (
     <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/+$/, '') || '/'}>
+      <PrintHost />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/" element={<Protected><DashboardPage /></Protected>} />

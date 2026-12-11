@@ -209,23 +209,24 @@ from public.shop_state where shop_id = 'ضع-معرف-المتجر-هنا';
 التطبيق المثبّت على الهاتف يقرأ ملف `latest.json` من الموقع عند كل فتح. إن كان رقم الإصدار فيه
 أكبر من رقم إصدار التطبيق، يظهر شريط «يتوفر تحديث جديد» في أعلى الشاشة.
 
+رقم الإصدار في ملف واحد فقط: `apps/fashion/release.json`. يقرأه التطبيق وأندرويد معاً،
+ويتولّد منه `public/latest.json` تلقائياً عند كل بناء. لا تعدّلي رقماً في مكان آخر.
+
 لكل تحديث جديد، اتبعي هذه الخطوات بالترتيب:
 
-1. **ارفعي رقم الإصدار** في `apps/fashion/src/lib/update.ts`:
+1. **ارفعي الرقم والوصف** في `apps/fashion/release.json`:
 
-   ```ts
-   export const APP_VERSION = '1.3';
-   export const APP_VERSION_CODE = 4;
+   ```json
+   {
+     "version": "1.4",
+     "code": 5,
+     "notes": "وصف قصير للجديد"
+   }
    ```
 
-2. **ارفعي رقم الإصدار في أندرويد** من `apps/fashion/android/app/build.gradle`:
+   `code` عدد صحيح يزيد واحداً في كل إصدار. `version` هو الرقم الذي يظهر للمستخدم.
 
-   ```gradle
-   versionCode 4
-   versionName "1.3"
-   ```
-
-3. **ابنِي التطبيق ونسخة الهاتف** من مجلد `apps/fashion`:
+2. **ابنِي التطبيق ونسخة الهاتف** من مجلد `apps/fashion`:
 
    ```bash
    npm run android:sync      # build ثم cap sync بلا نسخ الـAPK داخل التطبيق
@@ -239,18 +240,8 @@ from public.shop_state where shop_id = 'ضع-معرف-المتجر-هنا';
 4. **انسخي ملف الـAPK** إلى مكانين: جذر المشروع، ومجلد الموقع
    `apps/fashion/public/dar-alanaqa.apk`. الثاني هو الملف الذي ينزّله المستخدم.
 
-5. **عدّلي `apps/fashion/public/latest.json`** حتى يطابق الإصدار الجديد:
-
-   ```json
-   {
-     "versionCode": 4,
-     "versionName": "1.3",
-     "apkUrl": "https://fadifaisal53-hub.github.io/dar-alanaqa/dar-alanaqa.apk",
-     "notes": "وصف قصير للجديد"
-   }
-   ```
-
-6. **ارفعي التعديلات** (`git push` إلى `main`). ينشر GitHub Pages الملف الجديد تلقائياً.
+5. **ارفعي التعديلات** (`git push` إلى `main`). ينشر GitHub Pages الملف الجديد تلقائياً،
+   ومن ضمنه `latest.json` المتولّد من `release.json`.
 
 بعد دقيقة يظهر الشريط في كل الهواتف التي عليها إصدار أقدم. زر «تحديث الآن» يفتح رابط التحميل
 في متصفح الهاتف، ويركّب الملف فوق القديم، فتبقى البيانات والمزامنة السحابية كما هي.

@@ -105,8 +105,8 @@ export default function ProductsPage() {
   return (
     <div className="space-y-4">
       <SectionTitle
-        title="القطع"
-        subtitle={`${db.products.length} قطعة · ${lowStockProducts(db).length} قاربت على النفاد`}
+        title="المخزون"
+        subtitle={`${db.products.length} صنف · ${lowStockProducts(db).length} قاربت على النفاد`}
         action={
           <div className="flex gap-2">
             <Button variant="soft" onClick={() => setManaging(true)}>
@@ -181,13 +181,30 @@ export default function ProductsPage() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between gap-2">
                       <p className="font-bold text-sm leading-snug">{product.name}</p>
-                      <button
-                        onClick={() => setEditing(product)}
-                        className="text-muted hover:text-ink"
-                        aria-label="تعديل"
-                      >
-                        <Pencil size={15} />
-                      </button>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          onClick={() => setEditing(product)}
+                          className="grid size-8 place-items-center rounded-lg border border-sand bg-cream-2 text-ink"
+                          aria-label="تعديل"
+                        >
+                          <Pencil size={14} />
+                        </button>
+                        <button
+                          onClick={() => {
+                            if (!window.confirm(`حذف «${product.name}» من المخزون؟`)) return;
+                            try {
+                              deleteProduct(product.id);
+                              toast('حذفنا الصنف من المخزون');
+                            } catch (error) {
+                              toast((error as Error).message, 'bad');
+                            }
+                          }}
+                          className="grid size-8 place-items-center rounded-lg border border-bad/30 bg-[#fbeae6] text-bad"
+                          aria-label="حذف"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
                     </div>
                     <p className="text-[0.7rem] text-muted mt-0.5">
                       {categoryName(product.categoryId) ? `${categoryName(product.categoryId)} · ` : ''}
@@ -213,7 +230,7 @@ export default function ProductsPage() {
         </div>
       )}
 
-      <Modal open={!!editing} onClose={() => setEditing(null)} title={editing?.id ? 'تعديل القطعة' : 'قطعة جديدة'}>
+      <Modal open={!!editing} onClose={() => setEditing(null)} title={editing?.id ? 'تعديل الصنف' : 'صنف جديد'}>
         {editing ? (
           <>
             <div className="flex items-center gap-3">
@@ -240,7 +257,7 @@ export default function ProductsPage() {
               </div>
             </div>
 
-            <Field label="اسم القطعة">
+            <Field label="اسم الصنف">
               <Input
                 value={editing.name}
                 onChange={(event) => setEditing({ ...editing, name: event.target.value })}
@@ -333,7 +350,7 @@ export default function ProductsPage() {
                 </Button>
               ) : null}
               <Button variant="gold" className="flex-1" onClick={() => save(editing)}>
-                حفظ القطعة
+                حفظ الصنف
               </Button>
             </div>
           </>

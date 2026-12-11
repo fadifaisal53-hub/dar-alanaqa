@@ -41,7 +41,7 @@ const moreLinks = [
 const tabs = [
   { to: '/', label: 'الرئيسية', icon: Home, roles: ['merchant', 'marketer', 'agent'] },
   { to: '/sales', label: 'المبيعات', icon: ShoppingBag, roles: ['merchant', 'marketer', 'agent'] },
-  { to: '/products', label: 'القطع', icon: Boxes, roles: ['merchant', 'marketer', 'agent'] },
+  { to: '/products', label: 'المخزون', icon: Boxes, roles: ['merchant', 'marketer', 'agent'] },
   { to: '/debts', label: 'الديون', icon: HandCoins, roles: ['merchant', 'agent'] },
 ] as { to: string; label: string; icon: typeof Home; roles: Role[] }[];
 

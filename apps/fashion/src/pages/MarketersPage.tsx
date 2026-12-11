@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronLeft, Plus, Printer, Trash2 } from 'lucide-react';
+import { ChevronLeft, Pencil, Plus, Printer, Trash2 } from 'lucide-react';
 import { useStore, uid } from '@/lib/store';
 import type { Marketer } from '@/lib/types';
 import { money } from '@/lib/format';
@@ -116,13 +116,42 @@ export default function MarketersPage() {
                       {money(marketerSales(db, marketer.id), currency)}
                     </p>
                   </div>
-                  <Link
-                    to={`/marketers/${marketer.id}`}
-                    className="grid place-items-center size-9 rounded-xl bg-cream-2 border border-sand"
-                    aria-label="التفاصيل"
-                  >
-                    <ChevronLeft size={16} />
-                  </Link>
+                  <div className="flex shrink-0 items-center gap-1">
+                    {session?.role === 'merchant' ? (
+                      <>
+                        <button
+                          onClick={() => setEditing(marketer)}
+                          className="grid size-8 place-items-center rounded-lg bg-cream-2 border border-sand"
+                          aria-label="تعديل"
+                        >
+                          <Pencil size={14} />
+                        </button>
+                        <button
+                          onClick={() => {
+                            if (
+                              !window.confirm(
+                                `حذف «${marketer.name}»؟ فواتيرها تبقى في السجل لكن بلا اسم مندوبة.`,
+                              )
+                            )
+                              return;
+                            deleteMarketer(marketer.id);
+                            toast('حذفنا السجل');
+                          }}
+                          className="grid size-8 place-items-center rounded-lg bg-[#fbeae6] text-bad border border-bad/30"
+                          aria-label="حذف"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </>
+                    ) : null}
+                    <Link
+                      to={`/marketers/${marketer.id}`}
+                      className="grid place-items-center size-8 rounded-lg bg-cream-2 border border-sand"
+                      aria-label="التفاصيل"
+                    >
+                      <ChevronLeft size={15} />
+                    </Link>
+                  </div>
                 </div>
                 <div className="mt-2 h-1.5 rounded-full bg-cream-2 overflow-hidden">
                   <div className="h-full bg-gold" style={{ width: `${progress}%` }} />

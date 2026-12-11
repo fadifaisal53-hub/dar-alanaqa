@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Plus, Printer, RotateCcw } from 'lucide-react';
+import { Pencil, Plus, Printer, RotateCcw, Trash2 } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import type { ReturnDoc } from '@/lib/types';
 import { money, formatDate } from '@/lib/format';
@@ -19,10 +19,11 @@ import {
 } from '@/components/ui';
 
 export default function ReturnsPage() {
-  const { db, addReturn } = useStore();
+  const { db, addReturn, updateReturn, deleteReturn } = useStore();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
   const [open, setOpen] = useState(params.get('new') === '1');
+  const [editing, setEditing] = useState<ReturnDoc | null>(null);
   const [saleId, setSaleId] = useState('');
   const [qtys, setQtys] = useState<Record<string, number>>({});
   const [refund, setRefund] = useState<'cash' | 'credit'>('credit');
@@ -35,24 +36,36 @@ export default function ReturnsPage() {
   );
   const sale = db.sales.find((item) => item.id === saleId);
 
+  /* The edited document does not count against its own quantities. */
   const alreadyReturned = (productId: string) =>
     db.returns
-      .filter((doc) => doc.saleId === saleId)
+      .filter((doc) => doc.saleId === saleId && doc.id !== editing?.id)
       .flatMap((doc) => doc.items)
       .filter((item) => item.productId === productId)
       .reduce((sum, item) => sum + item.qty, 0);
 
   const close = () => {
     setOpen(false);
+    setEditing(null);
     params.delete('new');
     setParams(params, { replace: true });
   };
 
   const startNew = () => {
+    setEditing(null);
     setSaleId('');
     setQtys({});
     setRefund('credit');
     setNote('');
+    setOpen(true);
+  };
+
+  const startEdit = (doc: ReturnDoc) => {
+    setEditing(doc);
+    setSaleId(doc.saleId ?? '');
+    setQtys(Object.fromEntries(doc.items.map((item) => [item.productId, item.qty])));
+    setRefund(doc.refund);
+    setNote(doc.note ?? '');
     setOpen(true);
   };
 
@@ -74,19 +87,22 @@ export default function ReturnsPage() {
       }))
       .filter((item) => item.qty > 0);
     if (items.length === 0) return toast('حدّد كمية مرتجعة', 'bad');
+    const input = {
+      saleId: sale.id,
+      customerId: sale.customerId,
+      marketerId: sale.marketerId,
+      items,
+      refund,
+      note,
+    };
     try {
-      addReturn({
-        saleId: sale.id,
-        customerId: sale.customerId,
-        marketerId: sale.marketerId,
-        items,
-        refund,
-        note,
-      });
+      if (editing) updateReturn(editing.id, input);
+      else addReturn(input);
       setOpen(false);
+      setEditing(null);
       params.delete('new');
       setParams(params, { replace: true });
-      toast('تم تسجيل المرتجع وإرجاع القطع للمخزون');
+      toast(editing ? 'تم تعديل المرتجع' : 'تم تسجيل المرتجع وإرجاع القطع للمخزون');
     } catch (error) {
       toast((error as Error).message, 'bad');
     }
@@ -141,7 +157,7 @@ export default function ReturnsPage() {
             return (
               <Card key={doc.id} className="p-3">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
+                  <div className="min-w-0">
                     <p className="font-bold text-sm">{customer?.name ?? 'عميلة'}</p>
                     <p className="text-[0.68rem] text-muted">
                       {doc.ref} · {formatDate(doc.date)}
@@ -151,15 +167,40 @@ export default function ReturnsPage() {
                       {doc.refund === 'cash' ? 'نقدي' : 'خصم من الرصيد'}
                     </p>
                   </div>
-                  <div className="text-left">
+                  <div className="shrink-0 text-left">
                     <p className="font-bold">{money(returnTotal(doc), currency)}</p>
-                    <button
-                      onClick={() => printReturn(doc)}
-                      className="mt-1 inline-grid place-items-center size-8 rounded-lg bg-cream-2 border border-sand"
-                      aria-label="طباعة"
-                    >
-                      <Printer size={15} />
-                    </button>
+                    <div className="mt-1 flex justify-end gap-1">
+                      <button
+                        onClick={() => printReturn(doc)}
+                        className="grid size-8 place-items-center rounded-lg bg-cream-2 border border-sand"
+                        aria-label="طباعة"
+                      >
+                        <Printer size={14} />
+                      </button>
+                      <button
+                        onClick={() => startEdit(doc)}
+                        className="grid size-8 place-items-center rounded-lg bg-cream-2 border border-sand"
+                        aria-label="تعديل"
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      <button
+                        onClick={() => {
+                          if (
+                            !window.confirm(
+                              `حذف المرتجع ${doc.ref}؟ تنقص كميته من المخزون ويعود الرصيد كما كان.`,
+                            )
+                          )
+                            return;
+                          deleteReturn(doc.id);
+                          toast('حذفنا المرتجع وعدّلنا المخزون');
+                        }}
+                        className="grid size-8 place-items-center rounded-lg bg-[#fbeae6] text-bad border border-bad/30"
+                        aria-label="حذف"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
                   </div>
                 </div>
               </Card>
@@ -168,24 +209,35 @@ export default function ReturnsPage() {
         </div>
       )}
 
-      <Modal open={open} onClose={close} title="مرتجع جديد" wide footer={
+      <Modal open={open} onClose={close} title={editing ? `تعديل المرتجع ${editing.ref}` : 'مرتجع جديد'} wide footer={
         <Button variant="gold" size="lg" className="w-full" onClick={save}>
-          <RotateCcw size={16} /> حفظ المرتجع
+          <RotateCcw size={16} /> {editing ? 'حفظ التعديل' : 'حفظ المرتجع'}
         </Button>
       }>
-        <Field label="الفاتورة الأصلية">
-          <Select value={saleId} onChange={(event) => pickSale(event.target.value)}>
-            <option value="">اختر فاتورة</option>
-            {db.sales.map((item) => {
-              const customer = db.customers.find((c) => c.id === item.customerId);
-              return (
-                <option key={item.id} value={item.id}>
-                  {item.invoiceNo} — {customer?.name} — {money(saleTotal(item), currency)}
-                </option>
-              );
-            })}
-          </Select>
-        </Field>
+        {editing ? (
+          <Field label="الفاتورة الأصلية">
+            <Input
+              value={`${db.sales.find((item) => item.id === saleId)?.invoiceNo ?? '—'} — ${
+                db.customers.find((c) => c.id === sale?.customerId)?.name ?? 'عميلة'
+              }`}
+              readOnly
+            />
+          </Field>
+        ) : (
+          <Field label="الفاتورة الأصلية">
+            <Select value={saleId} onChange={(event) => pickSale(event.target.value)}>
+              <option value="">اختر فاتورة</option>
+              {db.sales.map((item) => {
+                const customer = db.customers.find((c) => c.id === item.customerId);
+                return (
+                  <option key={item.id} value={item.id}>
+                    {item.invoiceNo} — {customer?.name} — {money(saleTotal(item), currency)}
+                  </option>
+                );
+              })}
+            </Select>
+          </Field>
+        )}
 
         {sale ? (
           <>
@@ -231,7 +283,7 @@ export default function ReturnsPage() {
                   [
                     ['credit', 'خصم من رصيد العميلة'],
                     ['cash', 'استرداد نقدي'],
-                  ] as [ 'cash' | 'credit', string][]
+                  ] as ['cash' | 'credit', string][]
                 ).map(([key, label]) => (
                   <button
                     key={key}

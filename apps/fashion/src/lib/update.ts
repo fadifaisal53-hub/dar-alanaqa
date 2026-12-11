@@ -1,6 +1,9 @@
-/** Version of this build. Raise it with every new APK. */
-export const APP_VERSION = '1.2';
-export const APP_VERSION_CODE = 3;
+import release from '../../release.json';
+
+/* release.json is the only place for the version. The Android build and
+   public/latest.json are generated from the same file. */
+export const APP_VERSION = String(release.version);
+export const APP_VERSION_CODE = Number(release.code);
 
 /**
  * The site that hosts the app and the APK. The APK build has no VITE_APP_URL,

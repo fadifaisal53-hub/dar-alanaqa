@@ -167,12 +167,14 @@ interface StoreValue {
   deleteSale: (id: string) => void;
   deletePurchase: (id: string) => void;
   addReturn: (input: ReturnInput) => ReturnDoc;
+  updateReturn: (id: string, input: ReturnInput) => ReturnDoc;
+  deleteReturn: (id: string) => void;
   addPayment: (input: PaymentInput) => Payment;
+  updatePayment: (id: string, input: PaymentInput) => void;
   addAccount: (account: Account) => void;
   deleteAccount: (id: string) => void;
   updateSettings: (settings: Settings) => void;
   replaceDatabase: (next: Database) => void;
-  resetDemo: () => void;
   signOut: () => void;
 }
 
@@ -862,11 +864,66 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return doc;
       },
 
+      updateReturn: (id, input) => {
+        const existing = db.returns.find((doc) => doc.id === id) ?? fail('المرتجع غير موجود');
+        if (input.items.length === 0) fail('أضف قطعة واحدة على الأقل');
+        if (!input.customerId) fail('اختر العميلة');
+        const doc: ReturnDoc = {
+          ...existing,
+          customerId: input.customerId,
+          marketerId: input.marketerId,
+          items: input.items,
+          refund: input.refund,
+          note: input.note,
+        };
+        setDb((prev) => ({
+          ...prev,
+          returns: prev.returns.map((row) => (row.id === id ? doc : row)),
+          products: prev.products.map((product) => {
+            const before = existing.items
+              .filter((item) => item.productId === product.id)
+              .reduce((sum, item) => sum + item.qty, 0);
+            const after = input.items
+              .filter((item) => item.productId === product.id)
+              .reduce((sum, item) => sum + item.qty, 0);
+            return before === after ? product : { ...product, stock: product.stock - before + after };
+          }),
+        }));
+        return doc;
+      },
+
+      /* Deleting a return takes its pieces back out of the stock. */
+      deleteReturn: (id) =>
+        setDb((prev) => {
+          const doc = prev.returns.find((row) => row.id === id);
+          if (!doc) return prev;
+          return {
+            ...prev,
+            returns: prev.returns.filter((row) => row.id !== id),
+            products: prev.products.map((product) => {
+              const back = doc.items
+                .filter((item) => item.productId === product.id)
+                .reduce((sum, item) => sum + item.qty, 0);
+              return back ? { ...product, stock: Math.max(0, product.stock - back) } : product;
+            }),
+          };
+        }),
+
       addPayment: (input) => {
         if (input.amount <= 0) fail('المبلغ يجب أن يكون أكبر من صفر');
         const payment: Payment = { id: uid(), date: today(), ...input };
         setDb((prev) => ({ ...prev, payments: [payment, ...prev.payments] }));
         return payment;
+      },
+
+      updatePayment: (id, input) => {
+        if (input.amount <= 0) fail('المبلغ يجب أن يكون أكبر من صفر');
+        setDb((prev) => ({
+          ...prev,
+          payments: prev.payments.map((payment) =>
+            payment.id === id ? { ...payment, ...input } : payment,
+          ),
+        }));
       },
 
       addAccount: (account) =>
@@ -885,8 +942,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       updateSettings: (settings) => setDb((prev) => ({ ...prev, settings })),
 
       replaceDatabase: (next) => setDb(next),
-
-      resetDemo: () => setDb(seedDatabase()),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [

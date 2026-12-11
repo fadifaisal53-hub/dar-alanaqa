@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "node scripts/release.mjs && tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "android:sync": "npm run build && node -e \"require('fs').rmSync('dist/dar-alanaqa.apk',{force:true})\" && cap sync android",

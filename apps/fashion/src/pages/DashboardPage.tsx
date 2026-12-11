@@ -126,10 +126,10 @@ export default function DashboardPage() {
         <SectionTitle
           title="تنبيه المخزون"
           subtitle={`${low.length} قطعة وصلت للحد الأدنى`}
-          action={<Link to="/products" className="text-xs text-gold-deep font-bold">إدارة القطع</Link>}
+          action={<Link to="/products" className="text-xs text-gold-deep font-bold">إدارة المخزون</Link>}
         />
         {low.length === 0 ? (
-          <Empty text="كل القطع بمخزون جيد" />
+          <Empty text="كل الأصناف بمخزون جيد" />
         ) : (
           <div className="space-y-2">
             {low.slice(0, 4).map((product) => (

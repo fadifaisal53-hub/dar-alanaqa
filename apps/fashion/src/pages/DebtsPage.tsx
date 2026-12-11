@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { HandCoins, MessageCircle, Printer, Trash2 } from 'lucide-react';
+import { HandCoins, MessageCircle, Pencil, Printer, Trash2 } from 'lucide-react';
 import { useStore } from '@/lib/store';
+import type { Payment } from '@/lib/types';
 import { money, formatDate } from '@/lib/format';
 import {
   customerBalance,
@@ -14,14 +15,29 @@ import {
 } from '@/lib/calc';
 import { openPrint, table } from '@/lib/print';
 import { reminderText, whatsAppLink } from '@/lib/whatsapp';
-import { Card, Empty, SectionTitle, Stat, cx, useToast } from '@/components/ui';
+import {
+  Button,
+  Card,
+  Empty,
+  Field,
+  Input,
+  Modal,
+  SectionTitle,
+  Select,
+  Stat,
+  cx,
+  useToast,
+} from '@/components/ui';
 import { PaymentModal } from '@/components/PaymentModal';
 
 type Tab = 'customers' | 'suppliers' | 'marketers';
 
 export default function DebtsPage() {
-  const { db, deletePayment } = useStore();
+  const { db, deletePayment, updatePayment } = useStore();
   const toast = useToast();
+  const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
+  const [payAmount, setPayAmount] = useState(0);
+  const [payMethod, setPayMethod] = useState<'cash' | 'transfer'>('cash');
   const [tab, setTab] = useState<Tab>('customers');
   const [target, setTarget] = useState<{ party: 'customer' | 'supplier' | 'marketer'; id: string; name: string; amount: number } | null>(null);
   const currency = db.settings.currency;
@@ -292,14 +308,25 @@ export default function DebtsPage() {
                   </span>
                   <button
                     onClick={() => {
+                      setEditingPayment(payment);
+                      setPayAmount(payment.amount);
+                      setPayMethod(payment.method);
+                    }}
+                    className="grid size-8 shrink-0 place-items-center rounded-lg bg-cream-2 border border-sand"
+                    aria-label="تعديل الدفعة"
+                  >
+                    <Pencil size={14} />
+                  </button>
+                  <button
+                    onClick={() => {
                       if (!window.confirm('حذف هذه الدفعة؟ يرجع المبلغ إلى الدين.')) return;
                       deletePayment(payment.id);
                       toast('حذفنا الدفعة ورجع المبلغ إلى الدين');
                     }}
-                    className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#fbeae6] text-bad border border-bad/30"
+                    className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#fbeae6] text-bad border border-bad/30"
                     aria-label="حذف الدفعة"
                   >
-                    <Trash2 size={15} />
+                    <Trash2 size={14} />
                   </button>
                 </Card>
               );
@@ -310,6 +337,63 @@ export default function DebtsPage() {
       <p className="text-[0.65rem] text-muted text-center">
         ملاحظة: الدفعات تُسجَّل بتاريخ اليوم وتظهر في كشف الحساب فوراً.
       </p>
+
+      <Modal
+        open={!!editingPayment}
+        onClose={() => setEditingPayment(null)}
+        title="تعديل الدفعة"
+      >
+        {editingPayment ? (
+          <>
+            <p className="text-sm text-muted">
+              {formatDate(editingPayment.date)} ·{' '}
+              {editingPayment.party === 'customer'
+                ? 'من عميلة'
+                : editingPayment.party === 'supplier'
+                  ? 'لمورد'
+                  : 'عمولة مندوبة'}
+            </p>
+            <Field label={`المبلغ (${currency})`}>
+              <Input
+                type="number"
+                inputMode="decimal"
+                value={payAmount || ''}
+                onChange={(event) => setPayAmount(Number(event.target.value))}
+              />
+            </Field>
+            <Field label="طريقة الدفع">
+              <Select
+                value={payMethod}
+                onChange={(event) => setPayMethod(event.target.value as 'cash' | 'transfer')}
+              >
+                <option value="cash">نقداً</option>
+                <option value="transfer">تحويل</option>
+              </Select>
+            </Field>
+            <Button
+              variant="gold"
+              className="w-full"
+              onClick={() => {
+                try {
+                  updatePayment(editingPayment.id, {
+                    party: editingPayment.party,
+                    partyId: editingPayment.partyId,
+                    amount: payAmount,
+                    method: payMethod,
+                    note: editingPayment.note,
+                  });
+                  setEditingPayment(null);
+                  toast('تم تعديل الدفعة');
+                } catch (error) {
+                  toast((error as Error).message, 'bad');
+                }
+              }}
+            >
+              حفظ التعديل
+            </Button>
+          </>
+        ) : null}
+      </Modal>
 
       <PaymentModal
         open={!!target}

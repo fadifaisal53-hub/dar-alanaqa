@@ -199,10 +199,10 @@ export default function CustomersPage() {
                     <p className="text-[0.62rem] text-muted">الرصيد</p>
                   </div>
                 </div>
-                <div className="mt-2.5 flex gap-1.5">
+                <div className="mt-2.5 flex gap-1">
                   <Button
                     variant="soft"
-                    className="flex-1 !py-2 text-xs"
+                    className="flex-1 !px-2 !py-2 text-[0.7rem]"
                     onClick={() => setStatement(customer)}
                   >
                     كشف حساب
@@ -216,10 +216,10 @@ export default function CustomersPage() {
                         amount: Math.max(0, balance),
                       })
                     }
-                    className="grid size-9 place-items-center rounded-xl bg-ink text-cream"
+                    className="grid size-8 place-items-center rounded-lg bg-ink text-cream"
                     aria-label="سداد"
                   >
-                    <HandCoins size={16} />
+                    <HandCoins size={15} />
                   </button>
                   <button
                     onClick={() =>
@@ -237,10 +237,10 @@ export default function CustomersPage() {
                         '_blank',
                       )
                     }
-                    className="grid size-9 place-items-center rounded-xl border border-[#c6e3d5] bg-[#e7f6ec] text-ok"
+                    className="grid size-8 place-items-center rounded-lg border border-[#c6e3d5] bg-[#e7f6ec] text-ok"
                     aria-label="واتساب"
                   >
-                    <MessageCircle size={16} />
+                    <MessageCircle size={15} />
                   </button>
                   <button
                     onClick={() =>
@@ -252,10 +252,26 @@ export default function CustomersPage() {
                         note: customer.note ?? '',
                       })
                     }
-                    className="grid size-9 place-items-center rounded-xl border border-sand bg-cream-2"
+                    className="grid size-8 place-items-center rounded-lg border border-sand bg-cream-2"
                     aria-label="تعديل"
                   >
-                    <Pencil size={15} />
+                    <Pencil size={14} />
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (
+                        !window.confirm(
+                          `حذف العميلة «${customer.name}»؟ فواتيرها وكشف حسابها يبقيان في السجل بلا اسم.`,
+                        )
+                      )
+                        return;
+                      deleteCustomer(customer.id);
+                      toast('حذفنا العميلة');
+                    }}
+                    className="grid size-8 place-items-center rounded-lg border border-bad/30 bg-[#fbeae6] text-bad"
+                    aria-label="حذف"
+                  >
+                    <Trash2 size={14} />
                   </button>
                 </div>
               </Card>
@@ -285,10 +301,10 @@ export default function CustomersPage() {
                   <p className="text-[0.62rem] text-muted">عليك</p>
                 </div>
               </div>
-              <div className="mt-2.5 flex gap-1.5">
+              <div className="mt-2.5 flex gap-1">
                 <Button
                   variant="soft"
-                  className="flex-1 !py-2 text-xs"
+                  className="flex-1 !px-2 !py-2 text-[0.7rem]"
                   onClick={() => setSupplierDoc(supplier)}
                 >
                   كشف حساب
@@ -302,17 +318,17 @@ export default function CustomersPage() {
                       amount: Math.max(0, balance),
                     })
                   }
-                  className="grid size-9 place-items-center rounded-xl bg-ink text-cream"
+                  className="grid size-8 place-items-center rounded-lg bg-ink text-cream"
                   aria-label="سداد"
                 >
-                  <HandCoins size={16} />
+                  <HandCoins size={15} />
                 </button>
                 <button
                   onClick={() => printSupplier(supplier)}
-                  className="grid size-9 place-items-center rounded-xl border border-sand bg-cream-2"
+                  className="grid size-8 place-items-center rounded-lg border border-sand bg-cream-2"
                   aria-label="طباعة"
                 >
-                  <Printer size={15} />
+                  <Printer size={14} />
                 </button>
                 <button
                   onClick={() =>
@@ -324,10 +340,26 @@ export default function CustomersPage() {
                       note: '',
                     })
                   }
-                  className="grid size-9 place-items-center rounded-xl border border-sand bg-cream-2"
+                  className="grid size-8 place-items-center rounded-lg border border-sand bg-cream-2"
                   aria-label="تعديل"
                 >
-                  <Pencil size={15} />
+                  <Pencil size={14} />
+                </button>
+                <button
+                  onClick={() => {
+                    if (
+                      !window.confirm(
+                        `حذف المورد «${supplier.name}»؟ فواتير الشراء وكشف حسابه يبقيان في السجل بلا اسم.`,
+                      )
+                    )
+                      return;
+                    deleteSupplier(supplier.id);
+                    toast('حذفنا المورد');
+                  }}
+                  className="grid size-8 place-items-center rounded-lg border border-bad/30 bg-[#fbeae6] text-bad"
+                  aria-label="حذف"
+                >
+                  <Trash2 size={14} />
                 </button>
               </div>
             </Card>
