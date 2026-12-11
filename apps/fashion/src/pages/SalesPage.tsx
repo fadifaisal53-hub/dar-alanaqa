@@ -140,6 +140,7 @@ export default function SalesPage() {
       product: {
         id: uid(),
         name: draft.name,
+        categoryId: draft.categoryId,
         size: draft.size,
         color: draft.color,
         stock: draft.qty,
@@ -417,6 +418,7 @@ export default function SalesPage() {
             <NewItemForm
               currency={currency}
               mode="sale"
+              categories={db.categories}
               qtyLabel="الكمية في المخزون"
               priceLabel="سعر البيع"
               onAdd={addNewItems}

@@ -1,10 +1,21 @@
 import { useMemo, useRef, useState } from 'react';
-import { ImagePlus, Package, Pencil, Plus, Search } from 'lucide-react';
+import { ImagePlus, Package, Pencil, Plus, Search, Tags, Trash2 } from 'lucide-react';
 import { useStore, uid } from '@/lib/store';
 import type { Product } from '@/lib/types';
 import { money } from '@/lib/format';
 import { lowStockProducts } from '@/lib/calc';
-import { Button, Card, Empty, Field, Input, Modal, SectionTitle, cx, useToast } from '@/components/ui';
+import {
+  Button,
+  Card,
+  Empty,
+  Field,
+  Input,
+  Modal,
+  SectionTitle,
+  Select,
+  cx,
+  useToast,
+} from '@/components/ui';
 
 export function ProductAvatar({ product, size = 48 }: { product: Product; size?: number }) {
   return product.image ? (
@@ -24,9 +35,10 @@ export function ProductAvatar({ product, size = 48 }: { product: Product; size?:
   );
 }
 
-const blank = (): Product => ({
+const blank = (categoryId?: string): Product => ({
   id: '',
   name: '',
+  categoryId,
   size: '',
   color: '',
   cost: 0,
@@ -36,22 +48,33 @@ const blank = (): Product => ({
 });
 
 export default function ProductsPage() {
-  const { db, saveProduct, deleteProduct } = useStore();
+  const { db, saveProduct, deleteProduct, saveCategory, deleteCategory } = useStore();
   const toast = useToast();
   const [query, setQuery] = useState('');
   const [onlyLow, setOnlyLow] = useState(false);
+  const [categoryId, setCategoryId] = useState('');
   const [editing, setEditing] = useState<Product | null>(null);
+  const [managing, setManaging] = useState(false);
+  const [newCategory, setNewCategory] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const currency = db.settings.currency;
 
+  const categoryName = (id?: string) =>
+    db.categories.find((category) => category.id === id)?.name ?? '';
+
   const products = useMemo(() => {
     const low = new Set(lowStockProducts(db).map((product) => product.id));
+    const text = query.toLowerCase();
     return db.products.filter(
       (product) =>
         (!onlyLow || low.has(product.id)) &&
-        `${product.name} ${product.color} ${product.size}`.toLowerCase().includes(query.toLowerCase()),
+        (!categoryId || product.categoryId === categoryId) &&
+        `${product.name} ${product.color} ${product.size} ${categoryName(product.categoryId)}`
+          .toLowerCase()
+          .includes(text),
     );
-  }, [db, query, onlyLow]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [db, query, onlyLow, categoryId]);
 
   const save = (product: Product) => {
     if (!product.name.trim()) return toast('اكتب اسم القطعة', 'bad');
@@ -69,15 +92,30 @@ export default function ProductsPage() {
     reader.readAsDataURL(file);
   };
 
+  const addCategory = () => {
+    const name = newCategory.trim();
+    if (!name) return toast('اكتب اسم التصنيف', 'bad');
+    if (db.categories.some((category) => category.name === name))
+      return toast('هذا التصنيف موجود', 'bad');
+    saveCategory({ id: uid(), name });
+    setNewCategory('');
+    toast('أضفنا التصنيف');
+  };
+
   return (
     <div className="space-y-4">
       <SectionTitle
         title="القطع"
         subtitle={`${db.products.length} قطعة · ${lowStockProducts(db).length} قاربت على النفاد`}
         action={
-          <Button variant="gold" onClick={() => setEditing(blank())}>
-            <Plus size={16} /> إضافة
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="soft" onClick={() => setManaging(true)}>
+              <Tags size={16} /> التصنيفات
+            </Button>
+            <Button variant="gold" onClick={() => setEditing(blank(categoryId || undefined))}>
+              <Plus size={16} /> إضافة
+            </Button>
+          </div>
         }
       />
 
@@ -86,7 +124,7 @@ export default function ProductsPage() {
           <Search size={16} className="absolute inset-y-0 right-3 my-auto text-muted" />
           <Input
             className="input-icon-right"
-            placeholder="ابحث بالاسم أو اللون"
+            placeholder="ابحث بالاسم أو اللون أو التصنيف"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
@@ -98,6 +136,37 @@ export default function ProductsPage() {
           النفاد
         </button>
       </div>
+
+      {db.categories.length > 0 ? (
+        <div className="hide-scroll flex gap-1.5 overflow-x-auto pb-1">
+          <button
+            onClick={() => setCategoryId('')}
+            className={cx(
+              'shrink-0 rounded-full border px-3 py-1.5 text-xs font-bold',
+              !categoryId ? 'border-gold bg-gold/15 text-gold-deep' : 'border-sand bg-white/80 text-muted',
+            )}
+          >
+            الكل ({db.products.length})
+          </button>
+          {db.categories.map((category) => {
+            const count = db.products.filter((p) => p.categoryId === category.id).length;
+            return (
+              <button
+                key={category.id}
+                onClick={() => setCategoryId(category.id)}
+                className={cx(
+                  'shrink-0 rounded-full border px-3 py-1.5 text-xs font-bold',
+                  categoryId === category.id
+                    ? 'border-gold bg-gold/15 text-gold-deep'
+                    : 'border-sand bg-white/80 text-muted',
+                )}
+              >
+                {category.name} ({count})
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
 
       {products.length === 0 ? (
         <Empty text="لا توجد قطع مطابقة" />
@@ -121,6 +190,7 @@ export default function ProductsPage() {
                       </button>
                     </div>
                     <p className="text-[0.7rem] text-muted mt-0.5">
+                      {categoryName(product.categoryId) ? `${categoryName(product.categoryId)} · ` : ''}
                       {product.size} · {product.color}
                     </p>
                     <div className="mt-1.5 flex items-center justify-between gap-2">
@@ -176,6 +246,22 @@ export default function ProductsPage() {
                 onChange={(event) => setEditing({ ...editing, name: event.target.value })}
                 placeholder="فستان سهرة"
               />
+            </Field>
+
+            <Field label="التصنيف" hint="مثل: فساتين أو بناطيل">
+              <Select
+                value={editing.categoryId ?? ''}
+                onChange={(event) =>
+                  setEditing({ ...editing, categoryId: event.target.value || undefined })
+                }
+              >
+                <option value="">بلا تصنيف</option>
+                {db.categories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </Select>
             </Field>
 
             <div className="grid grid-cols-2 gap-3">
@@ -252,6 +338,66 @@ export default function ProductsPage() {
             </div>
           </>
         ) : null}
+      </Modal>
+
+      <Modal open={managing} onClose={() => setManaging(false)} title="التصنيفات">
+        <p className="text-[0.72rem] text-muted leading-relaxed">
+          التصنيف يجمع القطع المتشابهة، مثل فساتين أو بناطيل. حذف التصنيف لا يحذف القطع، لكن
+          القطعة تبقى بلا تصنيف.
+        </p>
+
+        {db.categories.length === 0 ? (
+          <Empty text="لا تصنيفات بعد" />
+        ) : (
+          <div className="space-y-1.5">
+            {db.categories.map((category) => {
+              const count = db.products.filter((p) => p.categoryId === category.id).length;
+              return (
+                <div
+                  key={category.id}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-sand bg-white/70 px-3 py-2"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold">{category.name}</p>
+                    <p className="text-[0.65rem] text-muted">{count} قطعة</p>
+                  </div>
+                  <button
+                    onClick={() => {
+                      if (
+                        !window.confirm(
+                          `حذف التصنيف «${category.name}»؟ القطع تبقى لكن بلا تصنيف.`,
+                        )
+                      )
+                        return;
+                      deleteCategory(category.id);
+                      if (categoryId === category.id) setCategoryId('');
+                      toast('حذفنا التصنيف');
+                    }}
+                    className="grid size-9 shrink-0 place-items-center rounded-xl border border-bad/30 bg-[#fbeae6] text-bad"
+                    aria-label="حذف التصنيف"
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="space-y-2 rounded-2xl border border-dashed border-gold/60 bg-cream-2/50 p-3">
+          <p className="text-xs font-bold text-gold-deep">تصنيف جديد</p>
+          <Input
+            placeholder="فساتين، بناطيل، أطقم…"
+            value={newCategory}
+            onChange={(event) => setNewCategory(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') addCategory();
+            }}
+          />
+          <Button variant="gold" className="w-full" onClick={addCategory}>
+            <Plus size={15} /> إضافة تصنيف
+          </Button>
+        </div>
       </Modal>
     </div>
   );

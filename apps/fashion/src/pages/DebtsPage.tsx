@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { HandCoins, MessageCircle, Printer } from 'lucide-react';
+import { HandCoins, MessageCircle, Printer, Trash2 } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { money, formatDate } from '@/lib/format';
 import {
@@ -20,7 +20,7 @@ import { PaymentModal } from '@/components/PaymentModal';
 type Tab = 'customers' | 'suppliers' | 'marketers';
 
 export default function DebtsPage() {
-  const { db } = useStore();
+  const { db, deletePayment } = useStore();
   const toast = useToast();
   const [tab, setTab] = useState<Tab>('customers');
   const [target, setTarget] = useState<{ party: 'customer' | 'supplier' | 'marketer'; id: string; name: string; amount: number } | null>(null);
@@ -257,6 +257,53 @@ export default function DebtsPage() {
               </button>
             </Card>
           ))}
+        </div>
+      ) : null}
+
+      {db.payments.length > 0 ? (
+        <div className="space-y-2">
+          <p className="text-sm font-bold">الدفعات المسجلة</p>
+          {[...db.payments]
+            .sort((a, b) => (a.date < b.date ? 1 : -1))
+            .slice(0, 30)
+            .map((payment) => {
+              const name =
+                payment.party === 'customer'
+                  ? db.customers.find((row) => row.id === payment.partyId)?.name
+                  : payment.party === 'supplier'
+                    ? db.suppliers.find((row) => row.id === payment.partyId)?.name
+                    : db.marketers.find((row) => row.id === payment.partyId)?.name;
+              const kind =
+                payment.party === 'customer'
+                  ? 'من عميلة'
+                  : payment.party === 'supplier'
+                    ? 'لمورد'
+                    : 'عمولة مندوبة';
+              return (
+                <Card key={payment.id} className="flex items-center gap-2 p-2.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold">{name ?? 'محذوف'}</p>
+                    <p className="text-[0.66rem] text-muted">
+                      {kind} · {formatDate(payment.date)} · {payment.method === 'cash' ? 'نقداً' : 'تحويل'}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-sm font-bold text-ok">
+                    {money(payment.amount, currency)}
+                  </span>
+                  <button
+                    onClick={() => {
+                      if (!window.confirm('حذف هذه الدفعة؟ يرجع المبلغ إلى الدين.')) return;
+                      deletePayment(payment.id);
+                      toast('حذفنا الدفعة ورجع المبلغ إلى الدين');
+                    }}
+                    className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#fbeae6] text-bad border border-bad/30"
+                    aria-label="حذف الدفعة"
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </Card>
+              );
+            })}
         </div>
       ) : null}
 

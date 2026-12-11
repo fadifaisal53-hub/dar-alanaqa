@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronLeft, Plus, Printer } from 'lucide-react';
+import { ChevronLeft, Plus, Printer, Trash2 } from 'lucide-react';
 import { useStore, uid } from '@/lib/store';
 import type { Marketer } from '@/lib/types';
 import { money } from '@/lib/format';
@@ -19,7 +19,7 @@ import { Button, Card, Empty, Field, Input, Modal, SectionTitle, Select, cx, use
 const blank = (): Marketer => ({ id: '', name: '', phone: '', kind: 'marketer', tier: 'bronze' });
 
 export default function MarketersPage() {
-  const { db, session, saveMarketer } = useStore();
+  const { db, session, saveMarketer, deleteMarketer } = useStore();
   const toast = useToast();
   const [editing, setEditing] = useState<Marketer | null>(null);
   const currency = db.settings.currency;
@@ -169,9 +169,29 @@ export default function MarketersPage() {
                   <option value="agent">مندوبة</option>
                 </Select>
               </Field>
-              <Button variant="gold" className="w-full" onClick={save}>
-                حفظ
-              </Button>
+              <div className="flex gap-2">
+                {editing.id ? (
+                  <Button
+                    variant="danger"
+                    onClick={() => {
+                      if (
+                        !window.confirm(
+                          `حذف «${editing.name}»؟ فواتيرها تبقى في السجل لكن بلا اسم مندوبة.`,
+                        )
+                      )
+                        return;
+                      deleteMarketer(editing.id);
+                      setEditing(null);
+                      toast('حذفنا السجل');
+                    }}
+                  >
+                    <Trash2 size={16} /> حذف
+                  </Button>
+                ) : null}
+                <Button variant="gold" className="flex-1" onClick={save}>
+                  حفظ
+                </Button>
+              </div>
             </>
           ) : null}
         </Modal>

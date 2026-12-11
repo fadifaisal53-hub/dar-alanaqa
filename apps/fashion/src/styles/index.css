@@ -5,17 +5,49 @@
   --color-cream: #f7f2e7;
   --color-cream-2: #efe7d6;
   --color-sand: #e6ddca;
+  --color-paper: #fffdf8;
   --color-ink: #14110e;
   --color-ink-2: #221d18;
   --color-gold: #c6a15b;
   --color-gold-soft: #e3cd9c;
   --color-gold-deep: #8a6a2c;
+  --color-on-gold: #241c0d;
   --color-muted: #6b6357;
   --color-ok: #2f7d5d;
   --color-warn: #b4692a;
   --color-bad: #a63a2f;
   --font-sans: Tajawal, 'Segoe UI', Tahoma, sans-serif;
   --font-display: Amiri, serif;
+}
+
+/* Color catalogs. The choice is saved in settings and set as data-theme on
+   <html>, so every utility that uses a color variable changes at once. */
+:root[data-theme='white'] {
+  --color-cream: #ffffff;
+  --color-cream-2: #f2f5fa;
+  --color-sand: #e0e7f1;
+  --color-paper: #ffffff;
+  --color-ink: #111c31;
+  --color-ink-2: #1d2b45;
+  --color-gold: #64748b;
+  --color-gold-soft: #cbd5e1;
+  --color-gold-deep: #334155;
+  --color-on-gold: #ffffff;
+  --color-muted: #64748b;
+}
+
+:root[data-theme='royal'] {
+  --color-cream: #f2f6ff;
+  --color-cream-2: #e2eaf9;
+  --color-sand: #cad8f0;
+  --color-paper: #ffffff;
+  --color-ink: #0b1f4d;
+  --color-ink-2: #142a5e;
+  --color-gold: #2547b3;
+  --color-gold-soft: #a8bdea;
+  --color-gold-deep: #17307a;
+  --color-on-gold: #ffffff;
+  --color-muted: #56688f;
 }
 
 * {
@@ -38,8 +70,16 @@ body {
 
 .app-bg {
   background:
-    radial-gradient(1200px 480px at 100% 0%, rgba(198, 161, 91, 0.22), transparent 60%),
-    radial-gradient(900px 420px at 0% 100%, rgba(198, 161, 91, 0.12), transparent 60%),
+    radial-gradient(
+      1200px 480px at 100% 0%,
+      color-mix(in srgb, var(--color-gold) 22%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      900px 420px at 0% 100%,
+      color-mix(in srgb, var(--color-gold) 12%, transparent),
+      transparent 60%
+    ),
     var(--color-cream);
 }
 
@@ -50,7 +90,7 @@ body {
 /* In the components layer, so a bg-* or border-* class on the card can win. */
 @layer components {
   .card {
-    background: #fffdf8;
+    background: var(--color-paper);
     border: 1px solid var(--color-sand);
     border-radius: 1.15rem;
     box-shadow: 0 10px 30px -24px rgba(20, 17, 14, 0.55);
@@ -98,10 +138,14 @@ body {
 }
 
 .btn-gold {
-  background: linear-gradient(180deg, #d8b877, #c6a15b);
-  color: #241c0d;
-  border-color: #bf9a55;
-  box-shadow: 0 12px 24px -18px rgba(140, 106, 44, 0.9);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-gold) 70%, white),
+    var(--color-gold)
+  );
+  color: var(--color-on-gold);
+  border-color: color-mix(in srgb, var(--color-gold) 85%, black);
+  box-shadow: 0 12px 24px -18px color-mix(in srgb, var(--color-gold) 90%, black);
 }
 
 .btn-ghost {
@@ -148,7 +192,7 @@ body {
 
 .input:focus {
   border-color: var(--color-gold);
-  box-shadow: 0 0 0 3px rgba(198, 161, 91, 0.18);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-gold) 18%, transparent);
 }
 
 /* The native arrows sit on the left in RTL and cover the digits, so hide them. */
@@ -186,8 +230,8 @@ body {
 }
 
 .chip-gold {
-  background: rgba(198, 161, 91, 0.16);
-  border-color: rgba(198, 161, 91, 0.45);
+  background: color-mix(in srgb, var(--color-gold) 16%, transparent);
+  border-color: color-mix(in srgb, var(--color-gold) 45%, transparent);
   color: var(--color-gold-deep);
 }
 

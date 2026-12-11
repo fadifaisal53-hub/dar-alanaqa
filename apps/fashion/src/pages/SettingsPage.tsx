@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Cloud,
   CloudCheck,
@@ -7,11 +7,14 @@ import {
   Download,
   Fingerprint,
   LogOut,
+  Palette,
   RefreshCw,
   Save,
   Upload,
 } from 'lucide-react';
 import { useStore } from '@/lib/store';
+import type { ThemeId } from '@/lib/types';
+import { APP_VERSION, checkForUpdate, openRelease, type UpdateCheck } from '@/lib/update';
 import { downloadBackup, parseBackup } from '@/lib/backup';
 import {
   disableQuickUnlock,
@@ -20,6 +23,13 @@ import {
   quickUnlockSupported,
 } from '@/lib/biometric';
 import { Button, Card, Field, Input, SectionTitle, useToast } from '@/components/ui';
+
+/* Each catalog is a set of CSS color variables in styles/index.css. */
+const THEMES: { id: ThemeId; name: string; hint: string; colors: string[] }[] = [
+  { id: 'gold', name: 'ذهبي كلاسيكي', hint: 'الكريمي والذهبي', colors: ['#f7f2e7', '#c6a15b', '#14110e'] },
+  { id: 'white', name: 'أبيض', hint: 'أبيض هادئ ورمادي', colors: ['#ffffff', '#e0e7f1', '#111c31'] },
+  { id: 'royal', name: 'أزرق ملكي', hint: 'أزرق قوي وفخم', colors: ['#f2f6ff', '#2547b3', '#0b1f4d'] },
+];
 
 const syncLabel = {
   idle: 'جاهزة',
@@ -36,6 +46,20 @@ export default function SettingsPage() {
   const [currency, setCurrency] = useState(db.settings.currency);
   const [countryCode, setCountryCode] = useState(db.settings.countryCode);
   const [lowStock, setLowStock] = useState(db.settings.lowStock);
+  const [theme, setTheme] = useState<ThemeId>(db.settings.theme ?? 'gold');
+  const [check, setCheck] = useState<UpdateCheck | null>(null);
+  const [checking, setChecking] = useState(false);
+
+  /* The update check runs by itself when this page opens, so the result shows. */
+  useEffect(() => {
+    let alive = true;
+    void checkForUpdate().then((result) => {
+      if (alive) setCheck(result);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [quickUnlock, setQuickUnlock] = useState(quickUnlockIsOn());
   const [quickBusy, setQuickBusy] = useState(false);
 
@@ -82,12 +106,49 @@ export default function SettingsPage() {
           variant="gold"
           className="w-full"
           onClick={() => {
-            updateSettings({ shopName, currency, countryCode, lowStock });
+            updateSettings({ shopName, currency, countryCode, lowStock, theme });
             toast('تم حفظ الإعدادات');
           }}
         >
           <Save size={16} /> حفظ
         </Button>
+      </Card>
+
+      <Card className="space-y-3">
+        <div className="flex items-center gap-3">
+          <Palette size={18} className="text-gold-deep" />
+          <p className="text-sm font-bold">كتالوج الألوان</p>
+        </div>
+        <p className="text-[0.7rem] text-muted leading-relaxed">
+          اختر كتالوج ألوان التطبيق. التغيير يُحفظ فوراً ويظهر على كل أجهزة المتجر.
+        </p>
+        <div className="grid grid-cols-3 gap-2">
+          {THEMES.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              onClick={() => {
+                setTheme(option.id);
+                updateSettings({ shopName, currency, countryCode, lowStock, theme: option.id });
+                toast(`الكتالوج الآن: ${option.name}`);
+              }}
+              className={`rounded-2xl border p-2 text-center ${
+                theme === option.id ? 'border-gold ring-2 ring-gold/30' : 'border-sand'
+              }`}
+            >
+              <span className="flex h-8 overflow-hidden rounded-lg">
+                {option.colors.map((color) => (
+                  <span key={color} className="flex-1" style={{ background: color }} />
+                ))}
+              </span>
+              <span className="mt-1.5 block text-[0.7rem] font-bold">{option.name}</span>
+              <span className="block text-[0.6rem] text-muted">{option.hint}</span>
+              {theme === option.id ? (
+                <span className="mt-0.5 block text-[0.6rem] font-bold text-gold-deep">مختار</span>
+              ) : null}
+            </button>
+          ))}
+        </div>
       </Card>
 
       {cloud.enabled ? (
@@ -162,6 +223,56 @@ export default function SettingsPage() {
           </div>
         </Card>
       )}
+
+      <Card className="space-y-3">
+        <div className="flex items-center gap-3">
+          <Download size={18} className="text-gold-deep" />
+          <p className="text-sm font-bold">تحديث التطبيق</p>
+          <span className="ms-auto text-[0.62rem] font-bold text-muted" dir="ltr">
+            v{APP_VERSION}
+          </span>
+        </div>
+        <p className="text-[0.7rem] text-muted leading-relaxed">
+          يفحص التطبيق عند كل فتح إن كان هناك إصدار جديد. التثبيت الجديد يُوضع فوق القديم فتبقى
+          كل بياناتك.
+        </p>
+        {check ? (
+          <p
+            className={`rounded-xl p-2.5 text-[0.7rem] leading-relaxed ${
+              check.status === 'new'
+                ? 'bg-gold/12 text-gold-deep'
+                : check.status === 'error'
+                  ? 'bg-[#fbeae6] text-bad'
+                  : 'bg-cream-2 text-muted'
+            }`}
+          >
+            {check.status === 'new'
+              ? `الإصدار ${check.latest.versionName} جاهز للتنزيل.`
+              : check.status === 'error'
+                ? 'تعذر الوصول إلى ملف التحديث. تحققي من الشبكة ثم اضغطي «فحص التحديث» · أو لم يُنشر ملف التحديث بعد على الموقع.'
+                : `أنت على أحدث إصدار${check.latest ? ` (${check.latest.versionName})` : ''}.`}
+          </p>
+        ) : null}
+        <div className="flex gap-2">
+          {check?.status === 'new' ? (
+            <Button variant="gold" className="flex-1" onClick={() => openRelease(check.latest.apkUrl)}>
+              <Download size={16} /> تحميل {check.latest.versionName}
+            </Button>
+          ) : null}
+          <Button
+            variant="soft"
+            className="flex-1"
+            disabled={checking}
+            onClick={async () => {
+              setChecking(true);
+              setCheck(await checkForUpdate());
+              setChecking(false);
+            }}
+          >
+            <RefreshCw size={16} /> {checking ? 'جارٍ الفحص…' : 'فحص التحديث'}
+          </Button>
+        </div>
+      </Card>
 
       <Card className="space-y-3">
         <div className="flex items-center gap-3">
@@ -263,22 +374,23 @@ export default function SettingsPage() {
       <Card className="space-y-3">
         <div className="flex items-center gap-3">
           <DatabaseBackup size={18} className="text-gold-deep" />
-          <p className="text-sm font-bold">بيانات تجريبية</p>
+          <p className="text-sm font-bold">حذف كل البيانات</p>
         </div>
-        <p className="text-[0.7rem] text-muted">
-          يعيد التطبيق بيانات العرض الافتراضية ويحذف التعديلات الحالية. في وضع السحابة يُرفع هذا
-          التغيير لكل الأجهزة.
+        <p className="text-[0.7rem] text-muted leading-relaxed">
+          يحذف كل القطع والعميلات والموردين والمسوقات والفواتير والديون من التطبيق، ويعيده فارغاً
+          بقائمة تصنيفات جاهزة. لا حاجة لأي بيانات تجريبية. في وضع السحابة يُرفع هذا التغيير لكل
+          الأجهزة، لذا صدّري نسخة احتياطية أولاً.
         </p>
         <Button
           variant="danger"
           onClick={() => {
-            if (window.confirm('هل تريد إعادة البيانات التجريبية؟')) {
-              resetDemo();
-              toast('تمت إعادة البيانات التجريبية');
-            }
+            if (!window.confirm('حذف كل البيانات؟ لا يمكن التراجع.')) return;
+            if (!window.confirm('تأكيد أخير: سيُحذف كل شيء من هذا المتجر.')) return;
+            resetDemo();
+            toast('حذفنا كل البيانات');
           }}
         >
-          إعادة البيانات التجريبية
+          حذف كل البيانات
         </Button>
       </Card>
 
@@ -287,7 +399,7 @@ export default function SettingsPage() {
       </Button>
 
       <p className="pb-2 text-center text-[0.65rem] text-muted leading-relaxed">
-        © 2026 دار الأناقة — جميع الحقوق محفوظة
+        © 2026 دار الأناقة — جميع الحقوق محفوظة · الإصدار {APP_VERSION}
       </p>
     </div>
   );

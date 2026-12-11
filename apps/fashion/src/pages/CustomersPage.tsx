@@ -8,6 +8,7 @@ import {
   Printer,
   Search,
   Store,
+  Trash2,
   Truck,
 } from 'lucide-react';
 import { useStore, uid } from '@/lib/store';
@@ -23,7 +24,7 @@ type Tab = 'customers' | 'suppliers';
 type Form = { kind: Tab; id: string; name: string; phone: string; note: string };
 
 export default function CustomersPage() {
-  const { db, saveCustomer, saveSupplier } = useStore();
+  const { db, saveCustomer, saveSupplier, deleteCustomer, deleteSupplier } = useStore();
   const toast = useToast();
   const [tab, setTab] = useState<Tab>('customers');
   const [query, setQuery] = useState('');
@@ -367,9 +368,31 @@ export default function CustomersPage() {
                 />
               </Field>
             ) : null}
-            <Button variant="gold" className="w-full" onClick={save}>
-              حفظ
-            </Button>
+            <div className="flex gap-2">
+              {form.id ? (
+                <Button
+                  variant="danger"
+                  onClick={() => {
+                    const label = form.kind === 'customers' ? 'العميلة' : 'المورد';
+                    if (
+                      !window.confirm(
+                        `حذف ${label} «${form.name}»؟ الفواتير وكشوف الحساب تبقى في السجل لكن بلا اسم.`,
+                      )
+                    )
+                      return;
+                    if (form.kind === 'customers') deleteCustomer(form.id);
+                    else deleteSupplier(form.id);
+                    setForm(null);
+                    toast(`حذفنا ${label}`);
+                  }}
+                >
+                  <Trash2 size={16} /> حذف
+                </Button>
+              ) : null}
+              <Button variant="gold" className="flex-1" onClick={save}>
+                حفظ
+              </Button>
+            </div>
           </>
         ) : null}
       </Modal>

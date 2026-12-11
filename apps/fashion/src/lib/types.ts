@@ -1,5 +1,7 @@
 export type Role = 'merchant' | 'marketer' | 'agent';
 export type Tier = 'bronze' | 'silver' | 'gold';
+/** Color catalog of the app. Chosen in Settings. */
+export type ThemeId = 'gold' | 'white' | 'royal';
 
 export interface Account {
   id: string;
@@ -10,9 +12,16 @@ export interface Account {
   marketerId?: string;
 }
 
+export interface Category {
+  id: string;
+  name: string;
+}
+
 export interface Product {
   id: string;
   name: string;
+  /** Group such as فساتين or بناطيل. Optional for old pieces. */
+  categoryId?: string;
   size: string;
   color: string;
   cost: number;
@@ -116,12 +125,15 @@ export interface Settings {
   currency: string;
   countryCode: string;
   lowStock: number;
+  /** Missing in data saved before the color catalog, so it stays optional. */
+  theme?: ThemeId;
 }
 
 export interface Database {
   version: number;
   settings: Settings;
   accounts: Account[];
+  categories: Category[];
   products: Product[];
   marketers: Marketer[];
   customers: Customer[];

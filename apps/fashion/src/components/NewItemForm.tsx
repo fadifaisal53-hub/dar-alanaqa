@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
-import { Button, Field, Input, cx, useToast } from './ui';
+import type { Category } from '@/lib/types';
+import { Button, Field, Input, Select, cx, useToast } from './ui';
 
 /** Common sizes. Tapped from a scrolling row, not typed. */
 const SIZE_OPTIONS = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'مقاس واحد', '36', '38', '40', '42', '44', '46'];
 
 export interface NewItemDraft {
   name: string;
+  categoryId?: string;
   size: string;
   color: string;
   qty: number;
@@ -23,6 +25,7 @@ export function NewItemForm({
   mode,
   qtyLabel,
   priceLabel,
+  categories = [],
   onAdd,
   onCancel,
 }: {
@@ -30,11 +33,13 @@ export function NewItemForm({
   mode: 'sale' | 'purchase';
   qtyLabel: string;
   priceLabel: string;
+  categories?: Category[];
   onAdd: (drafts: NewItemDraft[]) => void;
   onCancel: () => void;
 }) {
   const toast = useToast();
   const [name, setName] = useState('');
+  const [categoryId, setCategoryId] = useState('');
   const [color, setColor] = useState('');
   const [price, setPrice] = useState(0);
   const [sellPrice, setSellPrice] = useState(0);
@@ -73,6 +78,7 @@ export function NewItemForm({
     onAdd(
       [...merged].map(([size, qty]) => ({
         name: name.trim(),
+        categoryId: categoryId || undefined,
         size,
         color: color.trim(),
         qty,
@@ -94,14 +100,30 @@ export function NewItemForm({
           placeholder="مثل: فستان سهرة"
         />
       </Field>
-      <Field label="اللون">
-        <Input
-          className="!py-2"
-          value={color}
-          onChange={(event) => setColor(event.target.value)}
-          placeholder="أسود"
-        />
-      </Field>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="التصنيف">
+          <Select
+            className="!py-2"
+            value={categoryId}
+            onChange={(event) => setCategoryId(event.target.value)}
+          >
+            <option value="">بلا تصنيف</option>
+            {categories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="اللون">
+          <Input
+            className="!py-2"
+            value={color}
+            onChange={(event) => setColor(event.target.value)}
+            placeholder="أسود"
+          />
+        </Field>
+      </div>
 
       <div className="space-y-2">
         <div className="flex items-center justify-between">

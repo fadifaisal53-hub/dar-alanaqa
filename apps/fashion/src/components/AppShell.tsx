@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import type { Role } from '@/lib/types';
+import { UpdateBanner } from './UpdateBanner';
 import { cx } from './ui';
 
 const roleLabel: Record<Role, string> = {
@@ -88,6 +89,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             </button>
           </div>
         </header>
+
+        <UpdateBanner />
 
         {cloud.blocked ? (
           <div className="mx-4 mb-1 rounded-2xl border border-bad/30 bg-[#fbeae6] px-3 py-2.5 text-[0.72rem] leading-relaxed text-bad">

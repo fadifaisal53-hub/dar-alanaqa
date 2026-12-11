@@ -1,3 +1,4 @@
+import { normalizeDatabase } from './seed';
 import type { Database } from './types';
 
 const lists = [
@@ -27,7 +28,8 @@ export function parseBackup(text: string): Database {
   if (lists.some((key) => !Array.isArray(db[key])))
     throw new Error('الملف ناقص أو تالف');
 
-  return db;
+  /* Old files have no categories or theme; they get the defaults. */
+  return normalizeDatabase(db);
 }
 
 /** Save the whole database as a JSON file on the device. */

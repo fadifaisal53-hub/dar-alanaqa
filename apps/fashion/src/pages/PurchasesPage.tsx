@@ -107,6 +107,7 @@ export default function PurchasesPage() {
       product: {
         id: uid(),
         name: draft.name,
+        categoryId: draft.categoryId,
         size: draft.size,
         color: draft.color,
         stock: 0,
@@ -221,7 +222,7 @@ export default function PurchasesPage() {
                   <div className="min-w-0">
                     <p className="font-bold text-sm truncate">{supplier?.name ?? 'مورد'}</p>
                     <p className="text-[0.68rem] text-muted">
-                      {purchase.ref} · {formatDate(purchase.date)} · {purchase.items.length} قطعة
+                      فاتورة {purchase.ref} · {formatDate(purchase.date)} · {purchase.items.length} قطعة
                     </p>
                   </div>
                   <div className="text-left shrink-0">
@@ -231,6 +232,35 @@ export default function PurchasesPage() {
                     </p>
                   </div>
                 </div>
+
+                <div className="mt-2 space-y-1 border-t border-sand/70 pt-2">
+                  {purchase.items.map((item) => {
+                    const product = db.products.find((p) => p.id === item.productId);
+                    return (
+                      <div
+                        key={item.productId}
+                        className="flex items-baseline justify-between gap-2 text-[0.72rem]"
+                      >
+                        <span className="min-w-0 truncate">
+                          {product?.name ?? 'قطعة'}
+                          <span className="text-muted">
+                            {' '}
+                            · {product?.size || '—'} / {product?.color || '—'}
+                          </span>
+                        </span>
+                        <span className="shrink-0 tabular-nums text-muted">
+                          {item.qty} × {money(item.cost, currency)} ={' '}
+                          <b className="text-ink">{money(item.qty * item.cost, currency)}</b>
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="mt-1.5 text-[0.66rem] text-muted">
+                  المدفوع {money(purchase.paid, currency)} · المتبقي{' '}
+                  {money(Math.max(0, rest), currency)}
+                </p>
+
                 <div className="mt-2 flex gap-1.5">
                   <Button
                     variant="soft"
@@ -347,6 +377,7 @@ export default function PurchasesPage() {
             <NewItemForm
               currency={currency}
               mode="purchase"
+              categories={db.categories}
               qtyLabel="الكمية المستلمة"
               priceLabel="سعر الشراء"
               onAdd={addNewItems}

@@ -9,6 +9,7 @@ import {
 } from 'react';
 import type {
   Account,
+  Category,
   Customer,
   Database,
   Marketer,
@@ -23,7 +24,7 @@ import type {
   Supplier,
 } from './types';
 import { Capacitor } from '@capacitor/core';
-import { seedDatabase } from './seed';
+import { normalizeDatabase, seedDatabase } from './seed';
 import { marketerLevel, returnTotal, round, saleTotal, today, TIER_BONUS } from './calc';
 import {
   arabicAuthError,
@@ -53,7 +54,8 @@ function loadDatabase(): Database {
     const raw = localStorage.getItem(DB_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Database;
-      if (parsed && parsed.version === 1 && Array.isArray(parsed.products)) return parsed;
+      if (parsed && parsed.version === 1 && Array.isArray(parsed.products))
+        return normalizeDatabase(parsed);
     }
   } catch {
     /* corrupted storage falls through to a fresh seed */
@@ -148,9 +150,15 @@ interface StoreValue {
   joinShop: (code: string) => Promise<string | null>;
   saveProduct: (product: Product) => void;
   deleteProduct: (id: string) => void;
+  saveCategory: (category: Category) => void;
+  deleteCategory: (id: string) => void;
   saveCustomer: (customer: Customer) => void;
+  deleteCustomer: (id: string) => void;
   saveMarketer: (marketer: Marketer) => void;
+  deleteMarketer: (id: string) => void;
   saveSupplier: (supplier: Supplier) => void;
+  deleteSupplier: (id: string) => void;
+  deletePayment: (id: string) => void;
   /** newProducts are created in the same update, for items typed in the invoice. */
   addSale: (input: SaleInput, newProducts?: Product[]) => Sale;
   addPurchase: (input: PurchaseInput, newProducts?: Product[], sellPrices?: SellPrice[]) => Purchase;
@@ -197,6 +205,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     else localStorage.removeItem(SESSION_KEY);
   }, [session]);
 
+  /* The color catalog is a data-theme on <html>, so every CSS variable follows it. */
+  useEffect(() => {
+    document.documentElement.dataset.theme = db.settings.theme ?? 'gold';
+  }, [db.settings.theme]);
+
   /* Read the cloud copy. On any error the save stays off, so the local copy
      can never replace the cloud data. */
   const pullCloudState = async (shopId: string) => {
@@ -206,7 +219,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!loaded.error) setCloudError(null);
     if (loaded.state) {
       skipSave.current = true;
-      setDb(loaded.state);
+      setDb(normalizeDatabase(loaded.state));
     }
     return loaded.state;
   };
@@ -317,10 +330,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
 
     const ensureStock = (items: { productId: string; qty: number }[], products: Product[]) => {
+      const seen = new Set<string>();
       for (const item of items) {
+        if (!item.productId) fail('اختر القطعة');
+        if (seen.has(item.productId)) fail('القطعة مكررة في الفاتورة');
+        seen.add(item.productId);
         const product = products.find((p) => p.id === item.productId);
         if (!product) fail('القطعة غير موجودة');
-        if (item.qty <= 0) fail('الكمية يجب أن تكون أكبر من صفر');
+        if (!Number.isInteger(item.qty) || item.qty < 1) fail('الكمية يجب أن تكون أكبر من صفر');
         if (item.qty > (product as Product).stock)
           fail(`الكمية المتوفرة من «${(product as Product).name}» هي ${(product as Product).stock} فقط`);
       }
@@ -504,6 +521,27 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }),
 
 
+      saveCategory: (category) =>
+        setDb((prev) => {
+          const exists = prev.categories.some((c) => c.id === category.id);
+          return {
+            ...prev,
+            categories: exists
+              ? prev.categories.map((c) => (c.id === category.id ? category : c))
+              : [...prev.categories, { ...category, id: category.id || uid() }],
+          };
+        }),
+
+      /* Pieces stay, they only lose the group. */
+      deleteCategory: (id) =>
+        setDb((prev) => ({
+          ...prev,
+          categories: prev.categories.filter((c) => c.id !== id),
+          products: prev.products.map((product) =>
+            product.categoryId === id ? { ...product, categoryId: undefined } : product,
+          ),
+        })),
+
       saveCustomer: (customer) =>
         setDb((prev) => {
           const exists = prev.customers.some((c) => c.id === customer.id);
@@ -514,6 +552,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               : [{ ...customer, id: customer.id || uid() }, ...prev.customers],
           };
         }),
+
+      /* Invoices stay as history; the name only stops showing. */
+      deleteCustomer: (id) =>
+        setDb((prev) => ({
+          ...prev,
+          customers: prev.customers.filter((c) => c.id !== id),
+        })),
 
       saveMarketer: (marketer) =>
         setDb((prev) => {
@@ -526,6 +571,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           };
         }),
 
+      deleteMarketer: (id) =>
+        setDb((prev) => ({
+          ...prev,
+          marketers: prev.marketers.filter((m) => m.id !== id),
+        })),
+
       saveSupplier: (supplier) =>
         setDb((prev) => {
           const exists = prev.suppliers.some((s) => s.id === supplier.id);
@@ -536,6 +587,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               : [{ ...supplier, id: supplier.id || uid() }, ...prev.suppliers],
           };
         }),
+
+      deleteSupplier: (id) =>
+        setDb((prev) => ({
+          ...prev,
+          suppliers: prev.suppliers.filter((s) => s.id !== id),
+        })),
+
+      deletePayment: (id) =>
+        setDb((prev) => ({
+          ...prev,
+          payments: prev.payments.filter((payment) => payment.id !== id),
+        })),
 
       addSale: (input, newProducts = []) => {
         if (!input.customerId) fail('اختر العميلة');
@@ -582,8 +645,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
         const soldStock = (list: Product[]) =>
           list.map((product) => {
-            const sold = items.find((item) => item.productId === product.id);
-            return sold ? { ...product, stock: product.stock - sold.qty } : product;
+            const sold = items
+              .filter((item) => item.productId === product.id)
+              .reduce((sum, item) => sum + item.qty, 0);
+            return sold ? { ...product, stock: product.stock - sold } : product;
           });
 
         setDb((prev) => ({
@@ -597,6 +662,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       addPurchase: (input, newProducts = [], sellPrices = []) => {
         if (!input.supplierId) fail('اختر المورد');
         if (input.items.length === 0) fail('أضف قطعة واحدة على الأقل');
+        const allProducts = [...db.products, ...newProducts];
+        const seenP = new Set<string>();
+        for (const item of input.items) {
+          if (!item.productId) fail('اختر القطعة');
+          if (seenP.has(item.productId)) fail('القطعة مكررة في الفاتورة');
+          seenP.add(item.productId);
+          if (!allProducts.some((p) => p.id === item.productId)) fail('القطعة غير موجودة');
+          if (!Number.isInteger(item.qty) || item.qty < 1) fail('الكمية يجب أن تكون أكبر من صفر');
+        }
         const total = input.items.reduce((sum, item) => sum + item.qty * item.cost, 0);
         const purchase: Purchase = {
           id: uid(),
@@ -612,8 +686,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         };
         const boughtStock = (list: Product[]) =>
           list.map((product) => {
-            const bought = input.items.find((item) => item.productId === product.id);
-            return bought ? withPrice({ ...product, stock: product.stock + bought.qty }) : product;
+            const bought = input.items
+              .filter((item) => item.productId === product.id)
+              .reduce((sum, item) => sum + item.qty, 0);
+            return bought ? withPrice({ ...product, stock: product.stock + bought }) : product;
           });
 
         setDb((prev) => ({
@@ -629,6 +705,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (!input.customerId) fail('اختر العميلة');
         if (!input.marketerId) fail('اختر المسوقة');
         if (input.items.length === 0) fail('أضف قطعة واحدة على الأقل');
+        const seenS = new Set<string>();
+        for (const line of input.items) {
+          if (!line.productId) fail('اختر القطعة');
+          if (seenS.has(line.productId)) fail('القطعة مكررة في الفاتورة');
+          seenS.add(line.productId);
+          if (!db.products.some((p) => p.id === line.productId)) fail('القطعة غير موجودة');
+          if (!Number.isInteger(line.qty) || line.qty < 1) fail('الكمية يجب أن تكون أكبر من صفر');
+        }
 
         const items = input.items.map((line) => {
           const product = db.products.find((p) => p.id === line.productId) ?? fail('القطعة غير موجودة');
@@ -684,6 +768,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           db.purchases.find((purchase) => purchase.id === id) ?? fail('الفاتورة غير موجودة');
         if (!input.supplierId) fail('اختر المورد');
         if (input.items.length === 0) fail('أضف قطعة واحدة على الأقل');
+        const seenU = new Set<string>();
+        for (const item of input.items) {
+          if (!item.productId) fail('اختر القطعة');
+          if (seenU.has(item.productId)) fail('القطعة مكررة في الفاتورة');
+          seenU.add(item.productId);
+          if (!db.products.some((p) => p.id === item.productId)) fail('القطعة غير موجودة');
+          if (!Number.isInteger(item.qty) || item.qty < 1) fail('الكمية يجب أن تكون أكبر من صفر');
+        }
         const total = input.items.reduce((sum, item) => sum + item.qty * item.cost, 0);
         const purchase: Purchase = {
           ...existing,
@@ -740,7 +832,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               const out = purchase.items
                 .filter((item) => item.productId === product.id)
                 .reduce((sum, item) => sum + item.qty, 0);
-              return out ? { ...product, stock: Math.max(0, product.stock - out) } : product;
+              return out ? { ...product, stock: product.stock - out } : product;
             }),
           };
         }),
