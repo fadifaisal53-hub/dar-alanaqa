@@ -13,7 +13,7 @@ import { cx } from './ui';
  * Shown above the pages when the published release is newer than this build.
  * The install goes over the old app, so the phone keeps its data.
  */
-export function UpdateBanner() {
+export function UpdateBanner({ className }: { className?: string }) {
   const [release, setRelease] = useState<Release | null>(null);
   const [hidden, setHidden] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -32,7 +32,7 @@ export function UpdateBanner() {
   if (!release || hidden) return null;
 
   return (
-    <div className="mx-4 mb-1 rounded-2xl border border-gold/50 bg-gold/12 px-3 py-2.5">
+    <div className={cx('rounded-2xl border border-gold/50 bg-gold/12 px-3 py-2.5', className)}>
       <div className="flex items-start gap-2">
         <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-ink text-gold">
           <Download size={17} />

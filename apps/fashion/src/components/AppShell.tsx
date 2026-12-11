@@ -90,7 +90,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <UpdateBanner />
+        <UpdateBanner className="mx-4 mb-1" />
 
         {cloud.blocked ? (
           <div className="mx-4 mb-1 rounded-2xl border border-bad/30 bg-[#fbeae6] px-3 py-2.5 text-[0.72rem] leading-relaxed text-bad">

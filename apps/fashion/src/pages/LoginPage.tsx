@@ -4,6 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import { Crown, Download, Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { googleEnabled } from '@/lib/cloud';
+import { UpdateBanner } from '@/components/UpdateBanner';
 import { Button, Card, Field, Input, Modal, useToast } from '@/components/ui';
 
 export default function LoginPage() {
@@ -56,6 +57,8 @@ export default function LoginPage() {
   return (
     <div className="app-bg min-h-dvh flex items-center justify-center px-4 py-8">
       <div className="w-full max-w-[26rem]">
+        {/* People who never signed in still need to see a new build. */}
+        <UpdateBanner className="mb-4" />
         <div className="text-center mb-7">
           <div className="mx-auto grid place-items-center size-20 rounded-[1.75rem] bg-ink text-gold shadow-[0_18px_40px_-24px_rgba(20,17,14,0.9)] ring-1 ring-gold/30">
             <Crown size={34} strokeWidth={1.6} />
